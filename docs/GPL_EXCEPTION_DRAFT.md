@@ -141,7 +141,12 @@ bundled libraries, tessdata, Kotlin libraries, and ML Kit's own notices in `play
      source and derivation script; (b) never compile it into code or a generated Kotlin/C table; (c) keep the
      reader able to run without it (fallback pronunciation path); (d) offer its corresponding source alongside the
      APK. If counsel rejects the separate-data argument, the fallback is a non-GPL lexicon (e.g. CMUdict-derived,
-     BSD-style) in `play`, with espeak in `free` only. **FLAG FOR COUNSEL.**
+     BSD-style) in `play`, with espeak in `free` only.
+     **RISK ACCEPTED WITHOUT COUNSEL REVIEW (2026-11-27).** The project owner, who as reported by Jojo is the sole
+     copyright holder of the app's own code, declined a counsel review of this item. The owner answered a question card
+     in Jojo's chat, verified by Lens: "I accept the risk, no lawyer review needed." This item is therefore no longer
+     flagged for counsel. The acceptance does not change the licence on the lexicon itself: the espeak-ng authors hold
+     its copyright, and the steps (a) to (d) above remain required. The rest of this document is still DRAFT.
    * **Other modules (not checked by Lens, must be checked by their owners):** Piper TTS (`piper1-gpl`, GPL-3.0) and
      the espeak-ng *runtime* (GPL-3.0-or-later) (licences from general knowledge, UNVERIFIED this session) must not be
      linked into the `play` APK; libmobi (LGPL-3.0, compatible if dynamically linked and replaceable, UNVERIFIED). Any
