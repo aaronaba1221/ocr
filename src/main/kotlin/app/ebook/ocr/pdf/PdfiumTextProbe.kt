@@ -1,11 +1,11 @@
 // :ocr/src/main/kotlin/app/ebook/ocr/pdf/PdfiumTextProbe.kt
 // Fallback text probe for API 26-30, and API 31-34 without S Extensions 13.
 //
-// Backend: io.legere:pdfiumandroid:3.0.4-alpha01 (Apache-2.0, Maven Central POM, 2026-07-26). ALPHA: the API
-// names below were read from the AAR's classes.jar (PdfiumCore(), newDocument(ParcelFileDescriptor),
-// PdfDocument.openPage, PdfPage.getPageWidthPoint/getPageHeightPoint, openTextPage, textPageCountChars,
-// textPageGetText) on 2026-11-27. Behaviour on-device is UNVERIFIED. Upstream PDFium licence (BSD-3-Clause
-// expected) was not re-read.
+// Backend: io.legere:pdfiumandroid:2.0.3 STABLE (Apache-2.0, Maven Central POM, 2026-07-26; docs/PDFIUM_VERSION_DECISION.md).
+// The API used (PdfiumCore(), newDocument(ParcelFileDescriptor), PdfDocument.getPageCount/openPage,
+// PdfPage.getPageWidthPoint/getPageHeightPoint/openTextPage, PdfTextPage.textPageCountChars/textPageGetText, close) was
+// read from the AAR classes and is IDENTICAL in 2.0.3 and 3.0.4-alpha01 (javap diff, 2026-11-27); this file compiles
+// unchanged against both. On-device behaviour is UNVERIFIED. Upstream PDFium licence (BSD-3-Clause expected) was not re-read.
 
 package app.ebook.ocr.pdf
 
@@ -55,7 +55,7 @@ class PdfiumTextProbe internal constructor(
                 PdfiumTextProbe(core, doc, fd, closeFd)
             } catch (e: Exception) {
                 if (closeFd) runCatching { fd.close() }
-                throw if (e is IOException) e else IOException("Pdfium failed to open the PDF (alpha backend)", e)
+                throw if (e is IOException) e else IOException("Pdfium failed to open the PDF", e)
             }
     }
 }

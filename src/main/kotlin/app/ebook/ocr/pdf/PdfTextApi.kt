@@ -13,8 +13,8 @@
 //   * PdfPageImageContent in this SDK exposes only getAltText(), not bounds, so imageCoverage cannot be computed from
 //     getImageContents() (left null; watermark heuristic then does not fire). UNVERIFIED if a later SDK adds bounds.
 //
-// Below those floors, or if the S-extension is too old: PdfiumAndroid (io.legere:pdfiumandroid:3.0.4-alpha01,
-// Apache-2.0 POM, ALPHA — WATCH). Then OCR (see PdfTextLayerGate).
+// Below those floors, or if the S-extension is too old: PdfiumAndroid (io.legere:pdfiumandroid:2.0.3,
+// Apache-2.0 POM, stable). Then OCR (see PdfTextLayerGate).
 
 package app.ebook.ocr.pdf
 

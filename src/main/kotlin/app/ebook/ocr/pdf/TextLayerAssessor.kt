@@ -6,7 +6,7 @@
 //   * PdfRendererPreVTextProbe - PdfRendererPreV.Page.getTextContents(): API 31-34 when S Extensions >= 13
 //                                (not API 30: S extensions start at API 31). Docs, 2026-11-27.
 //   * PdfiumTextProbe          - fallback for API 26-30 and 31-34 without the extension:
-//                                io.legere:pdfiumandroid:3.0.4-alpha01 (Apache-2.0, ALPHA).
+//                                io.legere:pdfiumandroid:2.0.3 (Apache-2.0, stable).
 //   * probe failed to open     - PdfTextLayerGate.ocrAll (OCR every page).
 //
 // Heuristic thresholds are starting values (UNVERIFIED on real files). CORPUS.md calls for a labelled set of PDFs

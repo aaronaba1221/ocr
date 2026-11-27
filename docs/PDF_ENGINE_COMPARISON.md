@@ -19,7 +19,7 @@ build whose version was not read), but JNI overhead, ARM codegen, thermal limits
 | arm64-v8a native size (uncompressed / gzip -9) | 10.8 MB / 5.5 MB | 5.2 MB / 2.6 MB |
 | Formats beyond PDF | EPUB, FB2, MOBI, XPS/OpenXPS, CBZ, SVG, images, HTML, DOCX/ODT (see §5) | PDF only |
 | Licence | **AGPL-3.0-or-later** (or Artifex commercial) | Apache-2.0 binding, BSD-3 PDFium |
-| Maturity of the Android artifact | official, Artifex Maven, tracks every MuPDF release | community binding; we pin **3.0.4-alpha01**; a stable **2.0.3** exists |
+| Maturity of the Android artifact | official, Artifex Maven, tracks every MuPDF release | community binding; we use stable **2.0.3** (decision: `PDFIUM_VERSION_DECISION.md`); 3.0.4-alpha01 has identical natives |
 
 **Recommendation: PdfiumAndroid in BOTH flavors now; MuPDF is not adopted.** MuPDF is technically better on every
 measured axis, but the margin on text (CER 7.7 vs 8.0 %, median 1.1 vs 1.6 %) is small, and:
@@ -44,7 +44,7 @@ could go in both flavors), price unknown (UNVERIFIED).
 
 Things to fix whichever engine we keep (found by this benchmark, §3): keep the **content-stream order** for PDFs that
 already have a text layer and do *not* re-sort them with our ReadingOrderResolver; map PDFium's **U+FFFE** hyphen
-marker (done: `PdfiumText.clean`); evaluate PdfiumAndroid **2.0.3 stable** vs the 3.0.4 alpha we pin.
+marker (done: `PdfiumText.clean`); PdfiumAndroid **2.0.3 stable** is now used (our code compiles unchanged against it; `PDFIUM_VERSION_DECISION.md`).
 
 ## 2. Packaging facts (measured 2026-11-27)
 
@@ -178,5 +178,5 @@ anyway; Readium remains the EPUB reader.
 
 ## 7. What was not measured
 
-S22 timing, memory and thermal behaviour; JNI cost of per-char boxes; PdfiumAndroid 2.0.3 vs 3.0.4 API differences;
+S22 timing, memory and thermal behaviour; JNI cost of per-char boxes; (PdfiumAndroid 2.0.3 vs 3.0.4 API differences: compared, see `PDFIUM_VERSION_DECISION.md`);
 MuPDF fitz AAR on a device; XPS/MOBI opening; F-Droid's view of either binary; Readium's PDFium adapter.
