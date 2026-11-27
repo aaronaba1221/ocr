@@ -24,7 +24,7 @@ shaped this design:
    GPL/AGPL code (MuPDF, Ghostscript, iText, DjVuLibre) can never be in `play` (it cannot be combined with
    proprietary ML Kit and our permission cannot cover it); at most `free`. Details: `LICENSES.md` sections 0, E, F.
    epublib's licence is unverified.
-4. **PDF engine:** PdfiumAndroid **2.0.3 stable** in `play`. The `free` flavor should use the platform `PdfRenderer` / `PdfRendererPreV` text APIs and OCR on older devices, and should not depend on the Maven AAR (`LICENSES.md` §F; recommendation 2026-11-27). The Gradle split is **not implemented yet**. MuPDF evaluated and not adopted (`docs/PDF_ENGINE_COMPARISON.md`, `docs/PDFIUM_VERSION_DECISION.md`).
+4. **PDF engine:** PdfiumAndroid **2.0.3 stable** in `play` only (`playImplementation`; `PdfiumTextProbe` in `src/play`). The `free` flavor uses the platform `PdfRenderer` / `PdfRendererPreV` text APIs and, on older devices, reports no text layer so the page is OCRed (`NoEmbeddedTextProbe`). No Maven PDFium in `free` (`LICENSES.md` §F.4, implemented 2026-11-27). MuPDF evaluated and not adopted (`docs/PDF_ENGINE_COMPARISON.md`, `docs/PDFIUM_VERSION_DECISION.md`).
 5. **Contributors:** DCO, no CLA (`CONTRIBUTING.md`); the user is currently the sole copyright holder (as reported by Jojo, unverified).
 
 ---
@@ -132,10 +132,12 @@ Verdict per page, **NONE / JUNK / GOOD**:
 * Document verdict: HAS_TEXT / SCANNED_NO_TEXT / SCANNED_JUNK_TEXT / MIXED (decides per page which pages are OCRed). A text book with a few plates stays HAS_TEXT (test).
 **All thresholds are starting values, UNVERIFIED on real files**; CORPUS.md asks for a labelled PDF set (about 40 PDFs) to calibrate them.
 
-`PdfTextProbe` supplies the samples. Implementations (version gate is `PdfTextApi.availability`, JVM-tested; factory is `PdfTextProbeFactory`):
-* **API 35+:** `PdfRendererTextProbe` — `PdfRenderer.Page.getTextContents()` (API reference, 2026-11-27). Page width/height are in points (1/72").
-* **API 31–34 with S Extensions >= 13:** `PdfRendererPreVTextProbe` — same `getTextContents()` on `PdfRendererPreV`. S extensions start at API 31; **API 30 does not get this backport** (an earlier "API 30–34" note was wrong).
-* **Otherwise (API 26–30, or 31–34 without the extension):** `PdfiumTextProbe` — `io.legere:pdfiumandroid:2.0.3` (Apache-2.0 POM, stable, API names read from the AAR on 2026-11-27; on-device behaviour UNVERIFIED).
+`PdfTextProbe` supplies the samples. `PdfTextApi.availability` is the flavor-agnostic platform gate (still names PDFIUM as the fallback; JVM-tested). `PdfTextProbeFactory.kind` / `PdfTextApi.resolved` is what this artifact actually opens:
+* **API 35+:** `PdfRendererTextProbe` — `PdfRenderer.Page.getTextContents()` (API reference, 2026-11-27). Page width/height are in points (1/72"). Both flavors.
+* **API 31–34 with S Extensions >= 13:** `PdfRendererPreVTextProbe` — same `getTextContents()` on `PdfRendererPreV`. S extensions start at API 31; **API 30 does not get this backport** (an earlier "API 30–34" note was wrong). Both flavors.
+* **Otherwise (API 26–30, or 31–34 without the extension):**
+  * `play`: `PdfiumTextProbe` — `io.legere:pdfiumandroid:2.0.3` (Apache-2.0 POM, stable, `playImplementation`; API names read from the AAR on 2026-11-27; on-device behaviour UNVERIFIED).
+  * `free`: `NoEmbeddedTextProbe` — platform `PdfRenderer` for page count and size, empty text, so the assessor returns NONE and the page is OCRed.
 * If the probe fails to open: `PdfTextLayerGate.ocrAll` (OCR every page). GOOD pages use the embedded text; NONE/JUNK pages are OCRed (`PdfTextLayerGate`).
 * `PdfPageImageContent` currently exposes only alt text, not bounds, so `imageCoverage` is left null (watermark heuristic does not fire).
 * Page *rendering* for OCR still uses `PdfRenderer` (bitmap) on every API level, at 300 DPI, capped by `maxLongSidePx`.
@@ -143,7 +145,7 @@ Verdict per page, **NONE / JUNK / GOOD**:
   both MuPDF and PDFium return content order; re-sorting OCR-layer PDFs with `ReadingOrderResolver` raised CER from
   ~2-10 % to 73-117 %. Run the resolver only on our own OCR output, or on embedded text only after the column
   detector is confident (not built).
-* PDFium's line-end hyphen marker U+FFFE is mapped to U+00AD in `PdfiumTextProbe` (`PdfiumText.clean`, JVM-tested).
+* PDFium's line-end hyphen marker U+FFFE is mapped to U+00AD in `PdfiumTextProbe` (`PdfiumText.clean`, JVM-tested in the play flavor). Not used in `free`.
 Images/DjVu: DjVuLibre is GPL-2.0-or-later (libdjvu headers; not every file checked). Compatible with our GPL-3.0-or-later, but it
 cannot be in `play` (ML Kit). DjVu support is therefore `free`-only or not at all; not built.
 

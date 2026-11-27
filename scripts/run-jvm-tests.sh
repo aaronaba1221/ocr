@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Box-only JVM build + test WITHOUT Gradle/AGP (there is no Android SDK on the build box). Mirrors the two product flavors:
-#   free : src/main + src/free  compiled against a classpath with every ML Kit / Play-services jar REMOVED,
+#   free : src/main + src/free  compiled against a classpath with every ML Kit / Play-services / Pdfium jar REMOVED,
 #          tests = src/test + src/testFree
 #   play : src/main + src/play  compiled against the full classpath (ML Kit 16.0.1 + deps),
 #          tests = src/test + src/testPlay
@@ -13,13 +13,17 @@ PLUG=$T/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
 # PdfiumAndroid 2.0.3 classes.jar files (pdfium203/). PDFIUM_DIR=pdfium (3.0.4-alpha01 + geokt) proves the alpha still compiles too.
 PDFIUM_DIR="${PDFIUM_DIR:-pdfium203}"
 FULL_CP="$(cat /tmp/jars.txt):$T/cp/x_t4a/classes.jar:$(ls $T/cp/$PDFIUM_DIR/*.jar | tr '\n' ':')"
-FORBIDDEN='^(com/google/mlkit/|com/google/android/gms/|com/google/firebase/|com/google/android/play/)'
+FORBIDDEN='^(com/google/mlkit/|com/google/android/gms/|com/google/firebase/|com/google/android/play/|io/legere/)'
+FORBIDDEN_SO='(^|/)(lib)?pdfium[^/]*\.so$'
 FREE_CP=""
 IFS=':' read -ra ALL <<< "$FULL_CP"
 for j in "${ALL[@]}"; do
   [[ -f "$j" ]] || continue
+  base="$(basename "$j")"
+  # Pdfium / io.legere must not be on the free compile or test classpath.
+  if [[ "$base" =~ [Pp]dfium || "$base" =~ [Ll]egere ]]; then continue; fi
   # (no `| grep -q` under pipefail: an early grep exit SIGPIPEs unzip and reads as "not found")
-  if [[ $(unzip -Z1 "$j" 2>/dev/null | grep -Ec "$FORBIDDEN" || true) -gt 0 ]]; then continue; fi
+  if [[ $(unzip -Z1 "$j" 2>/dev/null | grep -Ec "$FORBIDDEN|$FORBIDDEN_SO" || true) -gt 0 ]]; then continue; fi
   FREE_CP="$FREE_CP:$j"
 done
 FREE_CP="${FREE_CP#:}"
@@ -45,5 +49,13 @@ case "${1:-both}" in
   free) run free "$FREE_CP" ;;
   play) run play "$FULL_CP" ;;
   both) run free "$FREE_CP"; run play "$FULL_CP"
-        echo "=== free classpath jar scan"; scripts/check-free-classpath.sh --jars "$FREE_CP" ;;
+        echo "=== free classpath jar scan"; scripts/check-free-classpath.sh --jars "$FREE_CP"
+        echo "=== play classpath positive control (Pdfium)"
+        hit=0
+        IFS=':' read -ra PJ <<< "$FULL_CP"
+        for j in "${PJ[@]}"; do
+          [[ -f "$j" && ( "$j" == *.jar || "$j" == *.aar ) ]] || continue
+          if unzip -Z1 "$j" 2>/dev/null | grep -Eq '^io/legere/|(^|/)(lib)?pdfium[^/]*\.so$'; then hit=1; break; fi
+        done
+        if [[ $hit == 1 ]]; then echo "ok  play classpath contains io.legere / pdfium"; else echo "FAIL: play classpath has no Pdfium"; exit 1; fi ;;
 esac

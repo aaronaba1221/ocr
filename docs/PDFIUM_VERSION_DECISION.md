@@ -4,9 +4,9 @@ Date: 2026-11-27 (America/New_York). Requested by Jojo (lead dev); done by Lens.
 on the box by a real Gradle/AGP build and the JVM tests** (not on a device).
 
 ## Decision
-`:ocr` depends on **`io.legere:pdfiumandroid:2.0.3`** (stable, released 2026-07-26 12:17 UTC). No shim was needed: our code
-(`PdfiumTextProbe`, `PdfiumText`) compiles **unchanged** against both 2.0.3 and 3.0.4-alpha01. MuPDF is not used; embedded
-text keeps content-stream order (see `PDF_ENGINE_COMPARISON.md`).
+`:ocr`'s **`play` flavor** depends on **`io.legere:pdfiumandroid:2.0.3`** (`playImplementation`; stable, released 2026-07-26 12:17 UTC).
+The `free` flavor does not. No shim was needed: our code (`PdfiumTextProbe`, `PdfiumText`, now in `src/play`) compiles
+**unchanged** against both 2.0.3 and 3.0.4-alpha01. MuPDF is not used; embedded text keeps content-stream order (see `PDF_ENGINE_COMPARISON.md`).
 
 ## What was compared (javap of the public API, both artifact sets, 2026-11-27)
 Artifacts: `pdfiumandroid`, `pdfiumandroid-api`, `pdfiumandroid-core` (2.0.3 and 3.0.4-alpha01), plus `geokt-android` 1.0.3 for the alpha.
@@ -34,8 +34,8 @@ library's, which is **identical bit for bit** in both versions. The only differe
 4. Switching later is cheap: the probe is 60 lines; if we need `textPageGetRects` or geokt types, move to the 3.x line once it is stable.
 
 ## Verification (2026-11-27)
-* `scripts/run-jvm-tests.sh both` with `PDFIUM_DIR=pdfium203` (default now): **free 97/97, play 98/98**; the alpha jars compiled and passed the same source earlier the same day (`PDFIUM_DIR=pdfium`).
-* Real Gradle/AGP 9.5.3: `:ocr:compileFreeDebugKotlin`, `:ocr:compilePlayDebugKotlin`, `:ocr:testFreeDebugUnitTest` (97/97) and `:ocr:testPlayDebugUnitTest` (98/98) resolved `io.legere:pdfiumandroid:2.0.3` from Maven Central and passed.
+* `scripts/run-jvm-tests.sh both` with `PDFIUM_DIR=pdfium203` (default now): **free 99/99, play 100/100** after the play-only split (2026-11-27, America/New_York); the alpha jars compiled and passed the same source earlier the same day (`PDFIUM_DIR=pdfium`).
+* Real Gradle/AGP 9.5.3: `:ocr:compileFreeDebugKotlin`, `:ocr:compilePlayDebugKotlin`, androidTest compile of both flavors, `:ocr:testFreeDebugUnitTest` (99/99) and `:ocr:testPlayDebugUnitTest` (100/100). `play` resolves `io.legere:pdfiumandroid:2.0.3` from Maven Central; `free` does not (graph + resolved-file check, including a play `libpdfium.so` positive control).
 * Artifact integrity: SHA-256 of the 2.0.3 AARs equals the `.sha256` file on Maven Central (read 2026-11-27):
 
 | AAR | SHA-256 |
@@ -55,4 +55,9 @@ library's, which is **identical bit for bit** in both versions. The only differe
 
 ## F-Droid (2026-11-27 follow-up)
 
-The `free` flavor should **not** depend on this Maven artifact. F-Droid practice is to build PDFium from source; a prebuilt `libpdfium.so` has been a review blocker (fdroiddata issue 3926 / Saber). Recommendation and options: `LICENSES.md` section F. The 2.0.3 pin above still applies to the `play` flavor.
+The `free` flavor does **not** depend on this Maven artifact (implemented the same day; Jojo agreed with `LICENSES.md` §F.4).
+`PdfiumTextProbe` / `PdfiumText` live in `src/play`. In `free`, `PdfTextProbeFactory` uses platform `PdfRenderer` /
+`PdfRendererPreV` text APIs where available, otherwise `NoEmbeddedTextProbe` (empty text → OCR).
+`scripts/check-free-classpath.sh` bans `io.legere` and any pdfium artifact or `.so` in `free`, with a positive control
+that `play` contains them. F-Droid practice is to build PDFium from source; a prebuilt `libpdfium.so` has been a review
+blocker (fdroiddata issue 3926 / Saber). The 2.0.3 pin above still applies to the `play` flavor.

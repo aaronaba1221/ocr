@@ -3,6 +3,9 @@
 // Opens a PdfTextProbe for a PDF file descriptor. Version check first; each implementation lives in its own
 // file so a device on API 26 does not have to resolve PdfRendererPreV unless that branch runs.
 //
+// Flavor: play falls back to PdfiumTextProbe (PdfTextFlavorBackend.hasPdfium). free has no Pdfium; kind() is
+// NONE on that range and open() returns NoEmbeddedTextProbe (empty text -> OCR). Public signatures are unchanged.
+//
 // Not executed on this box (needs a real Android runtime and a PDF). Compile-checked against android-all (API 35
 // surface, including PdfRendererPreV and PdfPageTextContent).
 
@@ -23,8 +26,12 @@ object PdfTextProbeFactory {
         }
     }
 
+    /**
+     * Backend this artifact will open on this device (or the given [sdkInt] / [sExtensionVersion]).
+     * In `free`, this is [PdfTextApi.Kind.NONE] where [PdfTextApi.availability] would be [PdfTextApi.Kind.PDFIUM].
+     */
     fun kind(sdkInt: Int = Build.VERSION.SDK_INT, sExtensionVersion: Int = sExtensionVersion(sdkInt)): PdfTextApi.Kind =
-        PdfTextApi.availability(sdkInt, sExtensionVersion)
+        PdfTextApi.resolved(sdkInt, sExtensionVersion, PdfTextFlavorBackend.hasPdfium)
 
     /**
      * Opens a probe. The probe owns [fd] and closes it when closed, unless [closeFd] is false.
@@ -34,7 +41,8 @@ object PdfTextProbeFactory {
     fun open(fd: ParcelFileDescriptor, closeFd: Boolean = true): PdfTextProbe = when (kind()) {
         PdfTextApi.Kind.PDF_RENDERER -> PdfRendererTextProbe.open(fd, closeFd)
         PdfTextApi.Kind.PDF_RENDERER_PREV -> PdfRendererPreVTextProbe.open(fd, closeFd)
-        PdfTextApi.Kind.PDFIUM -> PdfiumTextProbe.open(fd, closeFd)
+        PdfTextApi.Kind.PDFIUM -> PdfTextFlavorBackend.openPdfium(fd, closeFd)
+        PdfTextApi.Kind.NONE -> NoEmbeddedTextProbe.open(fd, closeFd)
     }
 }
 

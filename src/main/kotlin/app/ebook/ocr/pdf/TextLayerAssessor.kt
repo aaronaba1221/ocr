@@ -5,8 +5,10 @@
 //   * PdfRendererTextProbe     - PdfRenderer.Page.getTextContents(): API 35+ (docs, 2026-11-27).
 //   * PdfRendererPreVTextProbe - PdfRendererPreV.Page.getTextContents(): API 31-34 when S Extensions >= 13
 //                                (not API 30: S extensions start at API 31). Docs, 2026-11-27.
-//   * PdfiumTextProbe          - fallback for API 26-30 and 31-34 without the extension:
-//                                io.legere:pdfiumandroid:2.0.3 (Apache-2.0, stable).
+//   * PdfiumTextProbe          - play only: fallback for API 26-30 and 31-34 without the extension
+//                                (io.legere:pdfiumandroid:2.0.3, Apache-2.0, stable, playImplementation).
+//   * NoEmbeddedTextProbe      - free only, same API range: platform PdfRenderer for page count, empty text
+//                                so the assessor returns NONE and the page is OCRed.
 //   * probe failed to open     - PdfTextLayerGate.ocrAll (OCR every page).
 //
 // Heuristic thresholds are starting values (UNVERIFIED on real files). CORPUS.md calls for a labelled set of PDFs

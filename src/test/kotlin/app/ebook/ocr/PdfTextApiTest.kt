@@ -24,6 +24,16 @@ class PdfTextApiTest {
     }
 
     @Test
+    fun resolvedMapsPdfiumToNoneWhenFlavorHasNoPdfium() {
+        assertEquals(PdfTextApi.Kind.PDF_RENDERER, PdfTextApi.resolved(35, 0, hasPdfiumFallback = false))
+        assertEquals(PdfTextApi.Kind.PDF_RENDERER_PREV, PdfTextApi.resolved(34, 13, hasPdfiumFallback = false))
+        assertEquals(PdfTextApi.Kind.NONE, PdfTextApi.resolved(34, 12, hasPdfiumFallback = false))
+        assertEquals(PdfTextApi.Kind.NONE, PdfTextApi.resolved(26, 0, hasPdfiumFallback = false))
+        assertEquals(PdfTextApi.Kind.PDFIUM, PdfTextApi.resolved(26, 0, hasPdfiumFallback = true))
+        assertEquals(PdfTextApi.Kind.PDF_RENDERER, PdfTextApi.resolved(35, 0, hasPdfiumFallback = true))
+    }
+
+    @Test
     fun mapperJoinsFragments() {
         val s = PdfPageTextMapper.sample(2, 612f, 792f, listOf("Hello", "world"))
         assertEquals("Hello\nworld", s.text)
@@ -48,10 +58,4 @@ class PdfTextApiTest {
     }
 
     private fun assertTrue(cond: Boolean, msg: String) = org.junit.jupiter.api.Assertions.assertTrue(cond, msg)
-
-    @Test
-    fun pdfiumHyphenMarkerBecomesSoftHyphen() {
-        org.junit.jupiter.api.Assertions.assertEquals("Presi\u00ADdent", app.ebook.ocr.pdf.PdfiumText.clean("Presi\uFFFEdent"))
-        org.junit.jupiter.api.Assertions.assertEquals("President", app.ebook.ocr.text.SpeakableTextNormalizer.cleanToken(app.ebook.ocr.pdf.PdfiumText.clean("Presi\uFFFEdent")))
-    }
 }

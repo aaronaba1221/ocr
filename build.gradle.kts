@@ -2,14 +2,16 @@
 //
 // BUILD STATUS (2026-11-27): this module and :tesseract4android were built through a real Gradle 9.9.2 + AGP 9.5.3 + NDK r27d
 // run (scripts/gradle-verify.sh, throw-away root that includes just these two modules): compile of both flavors incl. androidTest
-// sources, 97 (free) / 98 (play) JVM unit tests, free-classpath graph check, native AAR for all four ABIs. NOT verified: inside the
+// sources, 99 (free) / 100 (play) JVM unit tests, free-classpath graph + resolved-file check (no io.legere / pdfium in free; play positive control), native AAR (arm64 in the last run). NOT verified: inside the
 // real app project (root build, :app, signing), R8/minify, any device run. Kotlin sources are also compiled with kotlinc by
 // scripts/run-jvm-tests.sh (no Gradle needed).
 //
 // FLAVORS (user decision 2026-11-27: ship on Google Play AND F-Droid): dimension "distribution" = play | free.
-//   play: ML Kit (proprietary, bundled) under the app's GPLv3 section 7 additional permission; Tesseract is engine of record.
-//   free: NO Google SDKs (no ML Kit, no com.google.android.gms, no Firebase). Tesseract is the full OCR path.
-//   ML Kit code lives in src/play only; scripts/check-free-classpath.sh verifies the free graph (UNVERIFIED until run with an SDK).
+//   play: ML Kit (proprietary, bundled) under the app's GPLv3 section 7 additional permission; Tesseract is engine of record;
+//         PdfiumAndroid 2.0.3 is playImplementation only (src/play).
+//   free: NO Google SDKs (no ML Kit, no com.google.android.gms, no Firebase). Tesseract is the full OCR path. No Pdfium
+//         (platform text APIs, else NoEmbeddedTextProbe / OCR).
+//   ML Kit and Pdfium code live in src/play only; scripts/check-free-classpath.sh verifies the free graph (Google + io.legere / pdfium).
 //
 // AGP 9 has built-in Kotlin: only com.android.library and the serialization plugin are applied (no kotlin.android).
 // Version catalog entries: gradle/libs.versions.toml (merge into the root catalog; accessors below assume the merged names).
@@ -105,9 +107,10 @@ dependencies {
     // --- Fallback engine #2: PaddleOCR PP-OCRv5 via ONNX Runtime (MIT) -- NOT WIRED YET (PaddleOcrEngine is a stub). ---------
     // compileOnly(libs.ocr.onnxruntime.android)   // AAR is 59.3 MB (audit, 2026-11-27); wire only if the corpus shows a need.
 
-    // --- PDF text-layer probe fallback (API 26-30, and 31-34 without S Extensions 13) ----------------------------------------
-    // Apache-2.0, Maven Central; STABLE 2.0.3 (not the 3.0.4 alpha: docs/PDFIUM_VERSION_DECISION.md). Needed by PdfiumTextProbe.
-    implementation(libs.ocr.pdfiumandroid)
+    // --- PDF text-layer probe fallback, PLAY ONLY (LICENSES.md §F.4) ----------------------------------------------------------
+    // Apache-2.0, Maven Central; STABLE 2.0.3 (docs/PDFIUM_VERSION_DECISION.md). Never `implementation`: that would put
+    // prebuilt libpdfium.so into the free / F-Droid artifact. free uses PdfRenderer / PdfRendererPreV, else NoEmbeddedTextProbe.
+    "playImplementation"(libs.ocr.pdfiumandroid)
 
     // WorkManager workers live in :app / :library next to the job scheduler; :ocr only exposes pure suspend APIs (DESIGN.md 2.6).
 
@@ -125,4 +128,30 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     // JUnit 4 is what AndroidJUnitRunner drives (androidx.test.ext:junit brings junit:junit 4.x transitively).
+}
+
+// Used by scripts/check-free-classpath.sh: print resolved files for a configuration, one absolute path per line.
+
+// Used by scripts/check-free-classpath.sh: print resolved files for a configuration, one absolute path per line.
+// AGP runtime classpaths have many artifact types (aar/jar/jni/res/...); an untyped view is ambiguous, so we
+// request the types that can carry Java classes or native .so files.
+tasks.register("ocrPrintResolvedFiles") {
+    val cfgName = providers.gradleProperty("ocr.classpath")
+    doLast {
+        val name = cfgName.get()
+        val cfg = configurations.findByName(name) ?: error("No configuration named $name")
+        val artifactType = Attribute.of("artifactType", String::class.java)
+        val types = listOf("aar", "jar", "android-jni", "jni", "android-jni-libs", "android-classes-jar")
+        val seen = sortedSetOf<String>()
+        for (type in types) {
+            try {
+                cfg.incoming.artifactView {
+                    attributes { attribute(artifactType, type) }
+                }.files.forEach { seen += it.absolutePath }
+            } catch (_: Exception) {
+                // type not applicable for this configuration
+            }
+        }
+        seen.forEach { println(it) }
+    }
 }

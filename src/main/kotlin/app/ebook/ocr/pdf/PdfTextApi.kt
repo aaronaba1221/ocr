@@ -13,8 +13,9 @@
 //   * PdfPageImageContent in this SDK exposes only getAltText(), not bounds, so imageCoverage cannot be computed from
 //     getImageContents() (left null; watermark heuristic then does not fire). UNVERIFIED if a later SDK adds bounds.
 //
-// Below those floors, or if the S-extension is too old: PdfiumAndroid (io.legere:pdfiumandroid:2.0.3,
-// Apache-2.0 POM, stable). Then OCR (see PdfTextLayerGate).
+// Below those floors, or if the S-extension is too old:
+//     play: PdfiumAndroid (io.legere:pdfiumandroid:2.0.3, Apache-2.0 POM, playImplementation only).
+//     free: no Pdfium; PdfTextProbeFactory opens NoEmbeddedTextProbe (empty text -> OCR). See LICENSES.md §F.4.
 
 package app.ebook.ocr.pdf
 
@@ -28,18 +29,36 @@ object PdfTextApi {
         PDF_RENDERER,
         /** android.graphics.pdf.PdfRendererPreV (API 31-34 with S Extensions >= 13). */
         PDF_RENDERER_PREV,
-        /** io.legere.pdfiumandroid fallback (API 26-30, and 31-34 without the extension). */
+        /** io.legere.pdfiumandroid fallback (API 26-30, and 31-34 without the extension). Play artifact only. */
         PDFIUM,
+        /**
+         * No embedded-text backend in this artifact for the current device (the `free` flavor when
+         * [availability] would be [PDFIUM]). The factory opens [NoEmbeddedTextProbe]; pages go to OCR.
+         */
+        NONE,
     }
 
     /**
      * [sExtensionVersion] is `SdkExtensions.getExtensionVersion(VERSION_CODES.S)` on API 31+, or 0 below that
      * (and 0 if the call throws).
+     *
+     * This is the *platform* gate, including PDFium as the fallback. It does not depend on the product flavor.
+     * For the backend this artifact actually opens, use [resolved] or [PdfTextProbeFactory.kind].
      */
     fun availability(sdkInt: Int, sExtensionVersion: Int): Kind = when {
         sdkInt >= PDF_RENDERER_SDK -> Kind.PDF_RENDERER
         sdkInt >= S_EXTENSION_MIN_SDK && sExtensionVersion >= S_EXTENSION_MIN -> Kind.PDF_RENDERER_PREV
         else -> Kind.PDFIUM
+    }
+
+    /**
+     * Backend this artifact will open for [sdkInt] / [sExtensionVersion].
+     * When [hasPdfiumFallback] is false (the `free` flavor), [Kind.PDFIUM] is mapped to [Kind.NONE].
+     * Added 2026-11-27; [availability] is unchanged.
+     */
+    fun resolved(sdkInt: Int, sExtensionVersion: Int, hasPdfiumFallback: Boolean): Kind {
+        val kind = availability(sdkInt, sExtensionVersion)
+        return if (kind == Kind.PDFIUM && !hasPdfiumFallback) Kind.NONE else kind
     }
 }
 

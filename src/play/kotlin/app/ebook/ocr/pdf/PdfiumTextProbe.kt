@@ -1,4 +1,4 @@
-// :ocr/src/main/kotlin/app/ebook/ocr/pdf/PdfiumTextProbe.kt
+// :ocr/src/play/kotlin/app/ebook/ocr/pdf/PdfiumTextProbe.kt
 // Fallback text probe for API 26-30, and API 31-34 without S Extensions 13.
 //
 // Backend: io.legere:pdfiumandroid:2.0.3 STABLE (Apache-2.0, Maven Central POM, 2026-07-26; docs/PDFIUM_VERSION_DECISION.md).

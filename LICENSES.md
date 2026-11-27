@@ -18,9 +18,9 @@ PDF engine study: `docs/PDF_ENGINE_COMPARISON.md`; PdfiumAndroid version decisio
 | OCR engines | ML Kit (fast path, proprietary) + Tesseract | Tesseract only (full path); PP-OCRv5/ONNX optional |
 | Google SDKs | ML Kit + its Play services / Firebase / Transport internals | **none** (no `com.google.mlkit`, `com.google.android.gms`, `com.google.firebase`, `com.google.android.play`) |
 | Third-party GPL/AGPL code | **not allowed** (cannot be combined with proprietary ML Kit; our permission cannot cover others' code) | allowed if GPL-3-compatible (AGPL via GPLv3 §13; GPL-2.0-or-later) |
-| PDF engine | PdfiumAndroid 2.0.3 (Apache-2.0) | PdfiumAndroid 2.0.3 (decided: one code path); MuPDF not used |
+| PDF engine | PdfiumAndroid 2.0.3 (Apache-2.0, `playImplementation`) | Platform `PdfRenderer` / `PdfRendererPreV` text APIs (API 35+ / 31–34 with S-ext 13); otherwise no text layer (OCR). No Pdfium. MuPDF not used |
 | Tesseract4Android | built from source (git submodule, same build for both flavors) | same |
-| How it is enforced | `playImplementation` / `src/play` | `scripts/check-free-classpath.sh`: source scan, jar scan and **Gradle dependency-graph check, run 2026-11-27 with AGP 9.5.3: passes**, with a positive control (the play graph does contain ML Kit); `FreeFlavorTest` (classpath scan + `Class.forName`); `FlavorEngineGuard` at runtime |
+| How it is enforced | `playImplementation` / `src/play` | `scripts/check-free-classpath.sh`: source scan, jar scan, Gradle graph and resolved-file scan (bans ML Kit / gms / Firebase **and** `io.legere` / any pdfium artifact or `.so`), with positive controls (play contains ML Kit and Pdfium, including `libpdfium.so`); `FreeFlavorTest` / `FreePdfTextFactoryTest`; `FlavorEngineGuard` at runtime |
 
 **Copyright holders and the exception.** As reported by Jojo (lead dev) on 2026-11-27, **the user is currently the sole
 copyright holder** of the app code, so the section 7 exception is theirs to grant (not independently verified; legal
@@ -37,7 +37,7 @@ LEGAL REVIEW** (`docs/GPL_EXCEPTION_DRAFT.md`) and is not in force until the hol
 | Android Gradle Plugin | 9.5.3 | build only | Apache-2.0 | POM https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.5.3/ | OK |
 | **Tesseract4Android 4.9.0, BUILT FROM SOURCE** by `:tesseract4android` (`native/tesseract4android`) from the git submodule `third_party/Tesseract4Android`, tag 4.9.0 = commit `15c534717b1cb58261b58d4e4c1200c7f81f668c` (`.gitmodules`: https://github.com/adaptech-cz/Tesseract4Android.git). One build for both flavors; no prebuilt AAR, no JitPack, no vendored binary | 4.9.0 | both | Wrapper: Apache-2.0 (repo LICENSE, GitHub API `spdx_id`). **In-tree C/C++ sources, licences read from the submodule files 2026-11-27:** Tesseract 5.5.1 Apache-2.0 (`tesseract/src/LICENSE`); Leptonica 1.85.0 BSD-2-clause-style (`leptonica/src/leptonica-license.txt`, "Copyright 2001-2020 Leptonica"); libjpeg 9f = **IJG licence** (`libjpeg/src/README`: if only executable code is distributed, the documentation must state that the software is "based in part on the work of the Independent JPEG Group"); libpng 1.6.48 = PNG Reference Library License v2 (`libpng/src/LICENSE`, zlib-style) | Submodule tree contents; the AAR built from it (arm64: libjpeg 300 KB, libleptonica 3.0 MB, libpngx 230 KB, libtesseract 4.3 MB; 64-bit ABIs 16 KB aligned, measured) | OK. **WATCH:** attribution texts (IJG sentence mandatory in the notices screen; Leptonica, libpng, Tesseract notices). IJG and PNG licences are generally treated as GPL-compatible (FSF list, from memory: UNVERIFIED this session). Build: NDK r27d + CMake 3.31.6, see section F |
 | **tessdata_fast `eng.traineddata`** (now **bundled** as an asset, copied to app storage on first run with SHA-256 check) | tessdata_fast HEAD 87416418… (2026-11-27), SHA-256 `7d4322bd…70b2`, 4,113,088 B | both | Apache-2.0 (GitHub API, repository-level) | audit section A | OK; per-file provenance not read (UNVERIFIED). Attribution in notices |
-| pdfiumandroid (+ `-api`, `-core`, Guava 33.6.0-android runtime) | **2.0.3 stable** (not the 3.0.4-alpha01; `docs/PDFIUM_VERSION_DECISION.md`) | both | Apache-2.0 (POM of pdfiumandroid 2.0.3 read 2026-11-27; Guava POM); wraps PDFium (BSD-3-Clause upstream, not re-read) which bundles FreeType (FTL or GPL-2.0, dual), libjpeg-turbo, OpenJPEG, lcms2, zlib, etc. (bundled list not read from this AAR, UNVERIFIED; upstream issue #54 asks for this provenance) | Maven Central POMs; AAR SHA-256 in the decision doc | WATCH: community binding, on-device behaviour UNVERIFIED. FreeType must be taken under the FTL (not GPL-2.0-only) for GPLv3 compatibility (UNVERIFIED which notice the binary carries) |
+| pdfiumandroid (+ `-api`, `-core`, Guava 33.6.0-android runtime) | **2.0.3 stable** (not the 3.0.4-alpha01; `docs/PDFIUM_VERSION_DECISION.md`) | **`play` only** (`playImplementation`) | Apache-2.0 (POM of pdfiumandroid 2.0.3 read 2026-11-27; Guava POM); wraps PDFium (BSD-3-Clause upstream, not re-read) which bundles FreeType (FTL or GPL-2.0, dual), libjpeg-turbo, OpenJPEG, lcms2, zlib, etc. (bundled list not read from this AAR, UNVERIFIED; upstream issue #54 asks for this provenance) | Maven Central POMs; AAR SHA-256 in the decision doc | WATCH: community binding, on-device behaviour UNVERIFIED. FreeType must be taken under the FTL (not GPL-2.0-only) for GPLv3 compatibility (UNVERIFIED which notice the binary carries) |
 | **ML Kit Text Recognition (bundled)** `com.google.mlkit:text-recognition` (+ `-chinese`, `-devanagari`, `-japanese`, `-korean`, optional) | 16.0.1 | **`play` only** (`playImplementation`) | **ML Kit Terms of Service** (POM). Proprietary; no reverse engineering/extraction of models; SDK may contact Google servers and sends usage metrics (audit section B) | POM + Google Maven metadata | **FLAG: proprietary.** Allowed only under our section 7 additional permission (DRAFT). **F-Droid will not accept it**: F-Droid forbids Google Play Services, Firebase and proprietary SDKs. Disclose in the privacy statement |
 
 ## B. Test-only
@@ -227,9 +227,11 @@ text-layer detection on API 26–34 in `free`, in which case do (a).
 
 Do **not** ship MuPDF in `play`. Do **not** treat Maven Central PdfiumAndroid as a settled F-Droid yes.
 
-**Code follow-up (not done in this documentation change):** move `implementation(libs.ocr.pdfiumandroid)` to
-`playImplementation`, and make `PdfTextProbeFactory` in `free` fall through to OCR when the platform text API is
-missing, instead of opening `PdfiumTextProbe`.
+**Code follow-up (implemented 2026-11-27):** `io.legere:pdfiumandroid:2.0.3` is `playImplementation` only;
+`PdfiumTextProbe` / `PdfiumText` live in `src/play`. In `free`, `PdfTextProbeFactory` tries `PdfRenderer` (API 35+),
+then `PdfRendererPreV` (API 31–34 with S Extensions 13, checked at runtime), then `NoEmbeddedTextProbe` (empty text
+so the page is OCRed). `scripts/check-free-classpath.sh` bans `io.legere` and any pdfium artifact or `.so` in `free`,
+with a positive control that `play` contains them.
 
 ### F.5 Status of the other binaries, and the draft recipe
 
@@ -237,7 +239,7 @@ missing, instead of opening `PdfiumTextProbe`.
 |---|---|---|
 | **Tesseract4Android 4.9.0** | Compiled from the git submodule by `:tesseract4android` (NDK r27d + CMake), both flavors. Vendored AAR removed. | "from source compilation." Build verified on the box 2026-11-27 (Gradle 9.9.2, AGP 9.5.3, NDK r27d, CMake 3.31.6). Not verified: F-Droid’s build server, `fdroid build`/`scanner`, a device run |
 | **PdfiumAndroid** | **`play` only** (Maven Central 2.0.3). **`free`: not included** (recommendation F.4). | See F.3–F.4 |
-| kotlinx, androidx.annotation, Guava | Maven Central / Google Maven (Guava only if something in `free` still pulls it; after the Pdfium split it may drop out of `free` — UNVERIFIED until the Gradle change) | allowed |
+| kotlinx, androidx.annotation, Guava | Maven Central / Google Maven. Guava 33.6.0-android is a PdfiumAndroid runtime dep and is **in `play` only** after the split (verified on `freeDebugRuntimeClasspath` / `playDebugRuntimeClasspath`, 2026-11-27) | allowed |
 | `eng.traineddata` | asset, Apache-2.0 | freely licensed asset |
 | ML Kit | never in `free` | forbidden |
 | MuPDF | not used | would need a source build; `maven.ghostscript.com` is not trusted |
@@ -247,7 +249,7 @@ missing, instead of opening `PdfiumTextProbe`.
 r27d is still unverified); `gradle: free`; `gradleprops: ocr.cmake.version=3.22.1` only if the server lacks CMake
 3.31.6 (the Tesseract module honours `-Pocr.ndk.version`, `-Pocr.cmake.version`, `-Pocr.abis`). No `scanignore` for
 PDFium (it must not be in the `free` tree or the `free` dependency graph). `scanignore` should not be needed at all
-once Pdfium is play-only (the only binary-looking asset is `eng.traineddata`, a data file). No `pdfium-binaries` /
+Pdfium is play-only (the only binary-looking asset in `free` is `eng.traineddata`, a data file). No `pdfium-binaries` /
 `ynkfish-PdfiumAndroid` srclib unless we later do (a).
 
 ## G. Notices screen / attribution (to do, not done)
