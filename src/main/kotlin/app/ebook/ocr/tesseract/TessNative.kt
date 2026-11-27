@@ -121,7 +121,11 @@ internal class Tess4AndroidSession(private val api: TessBaseAPI) : TessSession {
     }
 
     override fun recognizeWords(): List<TessWord> {
-        api.getUTF8Text() // runs recognition (with Tesseract's monitor, so stop() can abort it)
+        // Runs recognition. MUST be getHOCRText, not getUTF8Text: only nativeGetHOCRText installs Tesseract's cancel monitor, so
+        // TessBaseAPI.stop() ("Cancel recognition started by getHOCRText(int)") is a NO-OP for getUTF8Text. Measured on an emulator
+        // (docs/DEVICE_TEST_RESULTS.md): with getUTF8Text, 149 s of a 175 s recognition still ran after stop(). The ResultIterator
+        // below reads the same recognized page; the hOCR string itself is dropped.
+        api.getHOCRText(0)
         val it: ResultIterator = api.resultIterator ?: return emptyList()
         val out = ArrayList<TessWord>()
         try {
