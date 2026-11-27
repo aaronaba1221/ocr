@@ -1,0 +1,11 @@
+{
+  "status": "provisional",
+  "perCategory": {
+    "clean":                 { "maxCerLenient": 0.01, "maxWerLenient": 0.03, "minReadingOrder": 0.97, "minParagraphF1": 0.80 },
+    "footnotes":             { "maxCerLenient": 0.02, "maxWerLenient": 0.07, "minReadingOrder": 0.95, "minParagraphF1": 0.80 },
+    "multi-column":          { "maxCerLenient": 0.03, "maxWerLenient": 0.10, "minReadingOrder": 0.95, "minParagraphF1": 0.75 },
+    "low-light":             { "maxCerLenient": 0.03, "maxWerLenient": 0.15, "minReadingOrder": 0.95, "minParagraphF1": 0.75 },
+    "skewed":                { "maxCerLenient": 0.02, "maxWerLenient": 0.07, "minReadingOrder": 0.95, "minParagraphF1": 0.75 },
+    "non-latin-or-accented": { "maxCerLenient": 0.10, "maxWerLenient": 0.35, "minReadingOrder": 0.90, "minParagraphF1": 0.70 }
+  }
+}

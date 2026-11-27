@@ -1,0 +1,281 @@
+// :ocr/src/main/kotlin/app/ebook/ocr/tesseract/TesseractOcrEngine.kt
+//
+// Tesseract4Android engine (both flavors; the FULL OCR path in the `free` flavor, the default engine of record in `play`).
+// Library: vendored Tesseract4Android 4.9.0 AAR (Apache-2.0; Tesseract 5.5.1 + Leptonica 1.85.0), SHA-256 pinned in
+// build.gradle.kts. Model: tessdata_fast eng (Apache-2.0), bundled as an asset and installed on first use (TessData.kt).
+//
+// Settings = the benchmark that chose this engine (/workspace/ocr-bench/REPORT.md): OEM 1 (LSTM only), PSM 3 (automatic
+// page segmentation, no OSD), single thread, tessdata_fast. Lenient CER there: 3.3 % over 12 pages on a desktop Xeon;
+// NO S22 numbers exist yet.
+//
+// Threading: TessBaseAPI is not thread-safe. Each native instance ("worker") lives on its OWN single-thread executor
+// and serves one page at a time; up to [maxInstances] workers (default 1, the single-thread artifact; raise only after
+// an S22 thermal/memory test, each instance holds its own model, roughly tens of MB, UNVERIFIED on device).
+// Cancellation: the coroutine returns immediately; TessBaseAPI.stop() is called on the worker's session, and a worker
+// whose run was cancelled is recycled (native memory freed) instead of being reused, because whether stop()'s flag is
+// reset for the next getUTF8Text() is UNVERIFIED in Tesseract4Android.
+// Native memory: clear() after every page, recycle() on close() / after cancellation; bitmap copies are recycled.
+
+package app.ebook.ocr.tesseract
+
+import app.ebook.ocr.OcrCapabilities
+import app.ebook.ocr.OcrEngine
+import app.ebook.ocr.OcrException
+import app.ebook.ocr.OcrImage
+import app.ebook.ocr.OcrLanguage
+import app.ebook.ocr.OcrPageResult
+import app.ebook.ocr.OcrProgress
+import app.ebook.ocr.OcrRequest
+import app.ebook.ocr.PageSegmentation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** BCP-47 primary subtag -> tessdata file stem. Partial; extend as languages are enabled. */
+object TessLanguageCodes {
+    private val MAP = mapOf(
+        "en" to "eng", "fr" to "fra", "de" to "deu", "es" to "spa", "it" to "ita", "pt" to "por", "nl" to "nld",
+        "sv" to "swe", "da" to "dan", "no" to "nor", "nb" to "nor", "fi" to "fin", "pl" to "pol", "cs" to "ces",
+        "ru" to "rus", "uk" to "ukr", "el" to "ell", "la" to "lat", "tr" to "tur", "hu" to "hun", "ro" to "ron",
+        "hi" to "hin", "sa" to "san", "mr" to "mar", "ar" to "ara", "he" to "heb", "ja" to "jpn", "ko" to "kor",
+        "zh" to "chi_sim",
+    )
+
+    fun toTessdata(language: OcrLanguage): String? {
+        if (language.script.equals("Hant", ignoreCase = true)) return "chi_tra"
+        return MAP[language.primary]
+    }
+
+    /** Reverse mapping for reporting (first BCP-47 subtag that maps to [tessLang]). */
+    fun toBcp47(tessLang: String): String? = when (tessLang) {
+        "chi_tra" -> "zh-Hant"
+        else -> MAP.entries.firstOrNull { it.value == tessLang }?.key
+    }
+}
+
+class TesseractOcrEngine(
+    /** Directory that CONTAINS the "tessdata" folder (Tesseract4Android's dataPath argument), app-private storage. */
+    private val dataPath: File,
+    assets: AssetOpener,
+    private val backend: TessBackend = Tess4AndroidBackend(),
+    /** Native instances that may run in parallel, each on its own thread. 1 until an S22 test says otherwise. */
+    private val maxInstances: Int = 1,
+    /**
+     * Long-side cap when the request gives none. 4300 px keeps the benchmark's largest page (2658 x 4212) at full
+     * resolution; it is a memory guard, not a tuned value (UNVERIFIED on an S22).
+     */
+    private val defaultMaxLongSidePx: Int = 4300,
+    /** Keep hOCR in OcrPageResult.raw. Debug builds only (raw engine output is not stored in release, product decision). */
+    private val includeHocr: Boolean = false,
+    bundled: List<BundledTessData> = TessData.BUNDLED,
+) : OcrEngine {
+    init {
+        require(maxInstances >= 1) { "maxInstances must be >= 1" }
+    }
+
+    private val installer = TessDataInstaller(dataPath, assets, bundled)
+    private val installLock = Any()
+
+    override val id: String = ENGINE_ID
+    override val displayName: String = "Tesseract (offline)"
+
+    override val capabilities: OcrCapabilities = OcrCapabilities(
+        wordLevel = true,
+        wordConfidence = true,
+        lineConfidence = true,
+        blockStructure = true,
+        // PSM 3 block order kept column order on all three two-column benchmark pages (p04-p06); the pipeline re-checks.
+        readingOrder = true,
+        rotatedQuads = false,
+        orientationDetection = false, // PSM 3 = no OSD; rotation comes from the scanner / EXIF via request.rotationDegrees
+        fullyOffline = true,
+        needsGooglePlayServices = false,
+        supportedLanguages = bundled.mapNotNull { b -> TessLanguageCodes.toBcp47(b.tessLang) }.toSet(),
+        licenseSpdx = "Apache-2.0",
+    )
+
+    // ---------------------------------------------------------------- worker pool (one native instance per thread)
+    private class Worker(val session: TessSession, val executor: ExecutorService) {
+        var initializedLang: String? = null
+        @Volatile var dead = false
+    }
+
+    private val permits = Semaphore(maxInstances)
+    private val poolLock = Any()
+    private val idle = ArrayDeque<Worker>()
+    private val busy = HashSet<Worker>()
+    private var closeRequested = false
+    private val threadCounter = AtomicInteger()
+    @Volatile private var cachedVersion: String? = null
+
+    /** Number of live native instances (idle + busy). For tests and diagnostics. */
+    val liveInstances: Int get() = synchronized(poolLock) { idle.size + busy.size }
+
+    private fun borrow(): Worker = synchronized(poolLock) {
+        closeRequested = false
+        val w = idle.removeFirstOrNull() ?: Worker(
+            backend.newSession(),
+            Executors.newSingleThreadExecutor { r -> Thread(r, "tesseract-${threadCounter.incrementAndGet()}").apply { isDaemon = true } },
+        )
+        busy += w
+        w
+    }
+
+    private fun giveBack(w: Worker) {
+        val discard = synchronized(poolLock) {
+            busy -= w
+            if (w.dead || closeRequested) true else { idle.addLast(w); false }
+        }
+        if (discard) destroy(w)
+    }
+
+    /** Recycles the session ON its own thread (after any queued work), then stops the thread. */
+    private fun destroy(w: Worker) {
+        w.dead = true
+        try {
+            w.executor.execute { runCatching { w.session.recycle() } }
+        } catch (_: RejectedExecutionException) {
+            runCatching { w.session.recycle() }
+        }
+        w.executor.shutdown()
+    }
+
+    // ---------------------------------------------------------------- OcrEngine
+    private fun tessLangsFor(request: OcrRequest): List<String>? {
+        val langs = request.languageHints.ifEmpty { listOf(OcrLanguage("en")) }
+        return langs.map { TessLanguageCodes.toTessdata(it) ?: return null }.distinct()
+    }
+
+    private fun available(tessLang: String) = installer.isInstalled(tessLang) || installer.bundledFor(tessLang) != null
+
+    override suspend fun canServe(request: OcrRequest): Boolean = tessLangsFor(request)?.all(::available) == true
+
+    override fun prepare(languages: List<OcrLanguage>): Flow<OcrProgress> = flow {
+        val tess = languages.ifEmpty { listOf(OcrLanguage("en")) }.map { l ->
+            TessLanguageCodes.toTessdata(l) ?: throw OcrException.UnsupportedLanguage(l)
+        }.distinct()
+        for (t in tess) {
+            emit(OcrProgress.Stage("install-tessdata-$t", 0f))
+            synchronized(installLock) { installer.ensureInstalled(t) }
+            emit(OcrProgress.Stage("install-tessdata-$t", 1f))
+        }
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun recognize(image: OcrImage, request: OcrRequest): OcrPageResult {
+        val langs = tessLangsFor(request)
+            ?: throw OcrException.UnsupportedLanguage(request.languageHints.first { TessLanguageCodes.toTessdata(it) == null })
+        val langArg = langs.joinToString("+")
+        return permits.withPermit {
+            val worker = borrow()
+            try {
+                runOn(worker, image, request, langs, langArg)
+            } finally {
+                giveBack(worker)
+            }
+        }
+    }
+
+    private suspend fun runOn(w: Worker, image: OcrImage, request: OcrRequest, langs: List<String>, langArg: String): OcrPageResult =
+        suspendCancellableCoroutine { cont ->
+            val cancelled = AtomicBoolean(false)
+            val start = System.nanoTime()
+            cont.invokeOnCancellation {
+                cancelled.set(true)
+                w.dead = true // never reuse a session whose run was stopped
+                runCatching { w.session.stop() }
+            }
+            try {
+                w.executor.execute {
+                    var page: TessPage? = null
+                    try {
+                        if (cancelled.get()) return@execute
+                        ensureInitialized(w, langs, langArg)
+                        if (cancelled.get()) return@execute
+                        page = backend.preparePage(image, request.rotationDegrees, request.maxLongSidePx ?: defaultMaxLongSidePx)
+                        w.session.setPageSegMode(psmFor(request.segmentation))
+                        w.session.setImage(page)
+                        val words = w.session.recognizeWords()
+                        if (cancelled.get()) return@execute
+                        val blocks = TessResultMapper.map(words, page.scale, page.uprightWidth, page.uprightHeight, request.wantWords, request.minConfidence)
+                        val version = cachedVersion ?: w.session.version().also { cachedVersion = it }
+                        cont.resume(
+                            OcrPageResult(
+                                blocks = blocks,
+                                imageWidth = page.uprightWidth,
+                                imageHeight = page.uprightHeight,
+                                detectedRotationDegrees = null,
+                                languages = langs.mapNotNull(TessLanguageCodes::toBcp47),
+                                engineId = ENGINE_ID,
+                                engineVersion = version,
+                                elapsedMillis = (System.nanoTime() - start) / 1_000_000,
+                                raw = if (includeHocr) w.session.hocr() else null,
+                            ),
+                        )
+                    } catch (e: OutOfMemoryError) {
+                        w.dead = true
+                        cont.resumeIfActive { OcrException.OutOfMemory(e) }
+                    } catch (e: OcrException) {
+                        cont.resumeIfActive { e }
+                    } catch (e: Exception) {
+                        w.dead = true
+                        cont.resumeIfActive { OcrException.EngineFailure("Tesseract failed: ${e.message}", e) }
+                    } finally {
+                        runCatching { w.session.clear() }
+                        page?.release()
+                    }
+                }
+            } catch (e: RejectedExecutionException) {
+                w.dead = true
+                cont.resumeWithException(OcrException.EngineFailure("Tesseract worker is shut down", e))
+            }
+        }
+
+    private inline fun kotlinx.coroutines.CancellableContinuation<OcrPageResult>.resumeIfActive(error: () -> Throwable) {
+        if (isActive) resumeWithException(error())
+    }
+
+    /** Runs on the worker thread. Installs traineddata on first use and (re)initializes the native API for [langArg]. */
+    private fun ensureInitialized(w: Worker, langs: List<String>, langArg: String) {
+        if (w.initializedLang == langArg) return
+        synchronized(installLock) { langs.forEach { installer.ensureInstalled(it) } }
+        if (!w.session.init(dataPath.path, langArg, TessConst.OEM_LSTM_ONLY)) {
+            w.dead = true
+            throw OcrException.ModelMissing("tessdata:$langArg (TessBaseAPI.init failed)")
+        }
+        w.initializedLang = langArg
+    }
+
+    override fun close() {
+        val toDestroy = synchronized(poolLock) {
+            closeRequested = true // busy workers are destroyed when they are given back
+            val all = idle.toList()
+            idle.clear()
+            all
+        }
+        toDestroy.forEach(::destroy)
+    }
+
+    companion object {
+        const val ENGINE_ID: String = "tesseract4android"
+
+        /** Benchmark setting is PSM 3 (AUTO). MULTI_COLUMN also uses AUTO: Tesseract's own layout analysis found the columns. */
+        fun psmFor(s: PageSegmentation): Int = when (s) {
+            PageSegmentation.AUTO, PageSegmentation.MULTI_COLUMN -> TessConst.PSM_AUTO
+            PageSegmentation.SINGLE_BLOCK -> TessConst.PSM_SINGLE_BLOCK
+            PageSegmentation.SPARSE -> TessConst.PSM_SPARSE_TEXT
+            PageSegmentation.SINGLE_LINE -> TessConst.PSM_SINGLE_LINE
+        }
+    }
+}

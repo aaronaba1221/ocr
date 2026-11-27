@@ -1,0 +1,161 @@
+// :ocr/src/main/kotlin/app/ebook/ocr/tesseract/TessNative.kt
+//
+// Seam between TesseractOcrEngine and the native Tesseract4Android API, so the JVM tests can replace the native layer
+// with a fake (FakeTessBackend in src/test). The real implementation ([Tess4AndroidBackend]) is a thin adapter over
+// com.googlecode.tesseract.android.TessBaseAPI / ResultIterator; API surface verified with javap on the vendored
+// Tesseract4Android 4.9.0 classes.jar (2026-11-27). The adapter itself is compile-checked only (no device run yet).
+
+package app.ebook.ocr.tesseract
+
+import app.ebook.ocr.OcrImage
+import app.ebook.ocr.OcrRect
+import app.ebook.ocr.image.BitmapPrep
+import app.ebook.ocr.image.PreparedBitmap
+import com.googlecode.tesseract.android.ResultIterator
+import com.googlecode.tesseract.android.TessBaseAPI
+
+/** A word as Tesseract's ResultIterator reports it, with its enclosing line/block (pixels of the PREPARED image). */
+data class TessWord(
+    val text: String,
+    /** Tesseract's 0..100 scale; negative means "no confidence". */
+    val confidence: Float,
+    val box: OcrRect,
+    val blockIndex: Int,
+    val blockBox: OcrRect,
+    val lineIndex: Int,
+    val lineBox: OcrRect,
+    val lineConfidence: Float,
+)
+
+/** An image ready for Tesseract, plus the mapping back to the caller's pixel space. */
+interface TessPage {
+    /** Size of the upright image in the caller's pixel space (before any downscale). */
+    val uprightWidth: Int
+    val uprightHeight: Int
+
+    /** preparedWidth / uprightWidth (<= 1). Divide Tesseract coordinates by this. */
+    val scale: Float
+
+    /** Frees a bitmap copy the backend created; never the caller's own bitmap. Idempotent. */
+    fun release()
+}
+
+/**
+ * One native TessBaseAPI. NOT thread-safe: [TesseractOcrEngine] confines every session to its own single thread and
+ * lends it to one recognition at a time. Only [stop] may be called from another thread (it sets Tesseract's cancel flag).
+ */
+interface TessSession {
+    fun init(dataPath: String, language: String, oem: Int): Boolean
+    fun setPageSegMode(psm: Int)
+    fun setVariable(name: String, value: String): Boolean
+    fun setImage(page: TessPage)
+
+    /** Runs recognition and returns every word in Tesseract's iteration order (block > line > word). */
+    fun recognizeWords(): List<TessWord>
+
+    /** hOCR of the last recognition (debug flag only). */
+    fun hocr(): String?
+
+    fun version(): String?
+
+    /** Thread-safe cancel request for a running recognition. */
+    fun stop()
+
+    /** Drops the image and results, keeps the loaded model. */
+    fun clear()
+
+    /** Frees native memory; the session is unusable afterwards. Idempotent. */
+    fun recycle()
+}
+
+interface TessBackend {
+    fun newSession(): TessSession
+    fun preparePage(image: OcrImage, rotationDegrees: Int, maxLongSidePx: Int): TessPage
+}
+
+/** Tesseract constants mirrored here so the engine and the JVM tests do not need the AAR's classes. */
+object TessConst {
+    const val OEM_LSTM_ONLY = 1 // TessBaseAPI.OEM_LSTM_ONLY (benchmark: --oem 1)
+    const val PSM_AUTO = 3 // TessBaseAPI.PageSegMode.PSM_AUTO (benchmark: --psm 3)
+    const val PSM_SINGLE_BLOCK = 6
+    const val PSM_SINGLE_LINE = 7
+    const val PSM_SPARSE_TEXT = 11
+    const val RIL_BLOCK = 0
+    const val RIL_TEXTLINE = 2
+    const val RIL_WORD = 3
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Real backend (Android). Compile-checked against Tesseract4Android 4.9.0 + android-all; never run on a device here.
+// ------------------------------------------------------------------------------------------------------------------
+
+class Tess4AndroidBackend : TessBackend {
+    override fun newSession(): TessSession = Tess4AndroidSession(TessBaseAPI())
+
+    override fun preparePage(image: OcrImage, rotationDegrees: Int, maxLongSidePx: Int): TessPage =
+        BitmapTessPage(BitmapPrep.prepare(image, rotationDegrees, maxLongSidePx))
+}
+
+internal class BitmapTessPage(val prepared: PreparedBitmap) : TessPage {
+    override val uprightWidth: Int get() = prepared.uprightWidth
+    override val uprightHeight: Int get() = prepared.uprightHeight
+    override val scale: Float get() = prepared.scale
+    override fun release() = prepared.releaseIfOwned()
+}
+
+internal class Tess4AndroidSession(private val api: TessBaseAPI) : TessSession {
+    @Volatile private var recycled = false
+
+    override fun init(dataPath: String, language: String, oem: Int): Boolean = api.init(dataPath, language, oem)
+    override fun setPageSegMode(psm: Int) = api.setPageSegMode(psm)
+    override fun setVariable(name: String, value: String): Boolean = api.setVariable(name, value)
+
+    override fun setImage(page: TessPage) {
+        val p = page as? BitmapTessPage ?: error("Tess4AndroidSession needs a BitmapTessPage, got ${page::class.java.name}")
+        api.setImage(p.prepared.bitmap)
+    }
+
+    override fun recognizeWords(): List<TessWord> {
+        api.getUTF8Text() // runs recognition (with Tesseract's monitor, so stop() can abort it)
+        val it: ResultIterator = api.resultIterator ?: return emptyList()
+        val out = ArrayList<TessWord>()
+        try {
+            it.begin()
+            var block = -1
+            var line = -1
+            var blockBox = OcrRect(0, 0, 0, 0)
+            var lineBox = OcrRect(0, 0, 0, 0)
+            var lineConf = -1f
+            do {
+                if (it.isAtBeginningOf(TessConst.RIL_BLOCK) || block < 0) {
+                    block++
+                    blockBox = rectOf(it.getBoundingRect(TessConst.RIL_BLOCK))
+                }
+                if (it.isAtBeginningOf(TessConst.RIL_TEXTLINE) || line < 0) {
+                    line++
+                    lineBox = rectOf(it.getBoundingRect(TessConst.RIL_TEXTLINE))
+                    lineConf = it.confidence(TessConst.RIL_TEXTLINE)
+                }
+                val text = it.getUTF8Text(TessConst.RIL_WORD) ?: continue
+                out += TessWord(text, it.confidence(TessConst.RIL_WORD), rectOf(it.getBoundingRect(TessConst.RIL_WORD)), block, blockBox, line, lineBox, lineConf)
+            } while (it.next(TessConst.RIL_WORD))
+        } finally {
+            it.delete()
+        }
+        return out
+    }
+
+    /** PageIterator.getBoundingRect returns android.graphics.Rect (javap); ofCorners tolerates inverted boxes. */
+    private fun rectOf(r: android.graphics.Rect?): OcrRect =
+        if (r == null) OcrRect(0, 0, 0, 0) else OcrRect.ofCorners(r.left, r.top, r.right, r.bottom)
+
+    override fun hocr(): String? = api.getHOCRText(0)
+    override fun version(): String? = api.version
+    override fun stop() { if (!recycled) api.stop() }
+    override fun clear() { if (!recycled) api.clear() }
+    override fun recycle() {
+        if (recycled) return
+        recycled = true
+        api.recycle()
+    }
+}

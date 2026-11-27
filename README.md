@@ -1,0 +1,44 @@
+# `:ocr` module (Lens)
+
+OCR and document-text pipeline for the ebook reader with cloned-voice read-aloud. Start with `DESIGN.md`. Date of checks: 2026-11-27.
+
+**Licence:** GPL-3.0-or-later (working assumption), two flavors: `play` (Google Play, ML Kit under a DRAFT GPLv3 section 7 permission) and `free` (F-Droid, no Google SDKs). See `LICENSES.md` and `docs/GPL_EXCEPTION_DRAFT.md`.
+
+## Shipped defaults
+* **Engine policy:** `play`: `OcrEnginePolicy.SHIPPED`/`PLAY` = `EVIDENCE_ORDER` (Tesseract, ML Kit, PP-OCR). `free`: `OcrEnginePolicy.FREE` (Tesseract, PP-OCR; no ML Kit fast path; Tesseract is the full path). See `DESIGN.md` §3.1, `OcrPageRouter`, `FlavorEngineGuard`.
+* **PDF engine:** PdfiumAndroid in both flavors; MuPDF not adopted (`docs/PDF_ENGINE_COMPARISON.md`).
+* **Routing:** multi-column pages (column detector) always go to Tesseract. Single-column pages may use ML Kit as a fast path and fall back to Tesseract when confidence is low, the page needs review, ML Kit fails, or the resolver later reports two or more columns.
+* **Reference device** for timing, memory and threshold calibration: **Samsung Galaxy S22** (8 GB RAM typical SKU; Snapdragon 8 Gen 1 or Exynos 2200 by region). No on-device OCR numbers exist yet; do not quote the Xeon benchmark seconds as phone estimates. `OcrRequest.maxThreads` stays unset (engine default); prefer the single-thread Tesseract4Android artifact until an S22 thermal test exists.
+* **Corpus:** public-domain scans only (Wikisource/Commons, Internet Archive, Gutenberg). The owner will not supply phone-scanned pages; photo-like categories use real PD scans where they can be found, otherwise clearly labeled synthetic degradations of PD scans (`corpus-tools/degrade_scan.py`).
+
+## Files
+| Path | What |
+|---|---|
+| `DESIGN.md` | data model, text map and locator mapping, pipeline (import, text-layer detection, preprocessing, layout, cache/WorkManager, EPUB and PDF export), engines, evidence, limits |
+| `CORPUS.md` | corpus plan, categories, storage, metrics, provisional thresholds, harness outline |
+| `LICENSES.md` | licence ledger per flavor, GPL/AGPL re-evaluation, F-Droid rules |
+| `docs/PDF_ENGINE_COMPARISON.md` | MuPDF vs PdfiumAndroid study + desktop proxy benchmark (`/workspace/pdf-bench`) |
+| `docs/GPL_EXCEPTION_DRAFT.md` | DRAFT GPLv3 §7 permission for ML Kit (LICENSE text + in-app text + caveats, CONTRIBUTING/DCO wording) |
+| `build.gradle.kts`, `gradle/libs.versions.toml`, `settings-snippet.gradle.kts`, `consumer-rules.pro`, `src/main/AndroidManifest.xml` | build (never executed) |
+| `src/main/kotlin/app/ebook/ocr/` | `OcrGeometry.kt`, `OcrEngine.kt` (contract, aligned with `/workspace/ocr-bench/OcrEngine.kt`), `OcrEngineRegistry.kt` (+ `OcrEnginePolicy.SHIPPED`), `OcrPageRouter.kt` (shipped routing + `ReferenceDevice`), `OcrDocumentModel.kt`; `text/` (`DeHyphenator`, `OcrTextMap`); `layout/` (`ColumnPreSplitter`, `PreSplitMerge`, `PreSplitRecognizer`, `ReadingOrderResolver`, `ParagraphBuilder`, `RoleClassifier`, `ParagraphJoiner`, `PageAssembler`); `pdf/TextLayerAssessor.kt`; `cache/OcrCacheKey.kt`; `eval/OcrMetrics.kt`; `image/BitmapPrep.kt`; `tesseract/` (`TesseractOcrEngine` implemented, `TessNative` seam + real T4A backend, `TessResultMapper`, `TessData` installer); `pdf/PdfiumTextProbe.kt` (+ `PdfiumText` U+FFFE fix); `paddle/PaddleOcrEngine.kt` (stub) |
+| `src/main/assets/tessdata/eng.traineddata` | bundled tessdata_fast English (4.1 MB, SHA-256 checked on install) |
+| `src/play/kotlin/app/ebook/ocr/` | `mlkit/` (`MlKitOcrEngine`, `MlKitTextMapper`, `MlKitScript`), `flavor/FlavorOcr.kt` (Tesseract + ML Kit) |
+| `src/free/kotlin/app/ebook/ocr/flavor/FlavorOcr.kt` | Tesseract-only wiring through `FlavorEngineGuard` |
+| `src/test/`, `src/testFree/`, `src/testPlay/` | JVM tests: **97 in the `free` pass, 98 in the `play` pass** (was 75; +14 Tesseract engine, +5 flavor policy, +1 PDFium hyphen marker, +4 free-only, +3 play-only; 2 ML Kit script tests moved to `testPlay`) |
+| `scripts/run-jvm-tests.sh`, `scripts/check-free-classpath.sh` | two-flavor JVM test runner (no Gradle); free-flavor Google-SDK check |
+| `src/androidTest/`, `src/androidTestPlay/` | instrumented harness skeletons (ML Kit ones are play-only) + `assets/corpus-mini/thresholds.json` (provisional); **compile-checked only, never run** |
+| `corpus-tools/seed_from_bench.py` | seeds corpus v0 from the benchmark (read-only on it) |
+| `corpus-tools/degrade_scan.py` | labeled synthetic degradations (skew, low-light, blur, curve) of a PD scan |
+| `vendor/maven/` | local Maven repo with Tesseract4Android 4.9.0 AAR + POM, `SHA256SUMS` (no JitPack) |
+
+## What was and was not verified
+* **Compiled** with kotlinc 2.4.21 (JVM target 17) against real jars and Robolectric's `android-all`: `src/main` + `src/free` with all Google jars filtered out of the class path, and `src/main` + `src/play` with ML Kit 16.0.1 / play-services, Tesseract4Android 4.9.0 `classes.jar` and PdfiumAndroid 3.0.4-alpha01 jars. **Not** compiled through Gradle/AGP.
+* **Run:** `scripts/run-jvm-tests.sh both` on 2026-11-27: `free` 97/97 and `play` 98/98 passing (JUnit console 6.1.3), plus the free jar scan (ok). The original 75 tests are included, including the shipped-router suite, speakable-text normalizer, language policy, PDF text-API gate, raw-cache debug flag, footnote toggle, parity of CER/WER/bag-F1 with the benchmark's `metrics.csv` for all 12 Tesseract-fast pages, and exact reproduction of the benchmark's column pre-split crops on p04/p05.
+* **Compile-checked only (kotlinc + androidx.test jars), never run:** `src/androidTest`.
+* **Not verified anywhere:** ML Kit on a device (accuracy, speed, confidence semantics, coordinate space, cancellation, 16 KB behaviour of our usage); `build.gradle.kts` / catalog resolution with AGP 9.5.3; `PreSplitRecognizer` and `BitmapPrep` on real bitmaps; `PdfRenderer` text probe (interface only); WorkManager code (design only); EPUB and PDF export (design only); the real Tesseract4Android backend on a device (JVM tests use a fake native layer; stop() semantics and `maxInstances` > 1 need the S22); the Gradle free-classpath check; PP-OCR engine (stub); dewarp; Readium `Locator` field names; every heuristic threshold (they are starting values; tests use synthetic pages except the pre-split and metrics parity).
+* Bench files read, none modified: `/workspace/ocr-bench/*`.
+
+## Run the JVM tests without Gradle (as done on the box)
+`scripts/run-jvm-tests.sh both` (or `free` / `play`); output in `/tmp/lens-ocr-out/{free,play}`. Manual equivalent:
+`kotlinc -jvm-target 17 -Xplugin=<kotlinx-serialization-compiler-plugin.jar> -cp <jars> -d out-main $(find src/main -name '*.kt')`, same for `src/test` with `out-main` + JUnit on the class path, then
+`java -jar junit-platform-console-standalone-6.1.3.jar execute --class-path ... --scan-class-path out-test`. Jar list used: kotlin-stdlib 2.4.21, coroutines-core-jvm 1.11.0, serialization-core/json-jvm 1.13.0, ML Kit text-recognition 16.0.1 + its AAR dependencies, lifecycle-common-jvm 2.11.1, android-all.

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- :ocr declares no permissions, activities or services. Input arrives as Bitmaps / files the caller already holds (the
+     SAF read happens in the app module). The bundled ML Kit AAR contributes its own manifest entries via manifest merging
+     (model metadata); the unbundled variant would add the Play services dependency meta-data, which is why it is not the default. -->
+<manifest />
