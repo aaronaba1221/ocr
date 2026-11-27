@@ -189,7 +189,7 @@ class TesseractOcrEngineTest {
         withTimeout(2_000) { job.cancelAndJoin() }
         val s = b.sessions.single()
         assertTrue("stop" in s.calls)
-        withTimeout(2_000) { while (!s.recycled) kotlinx.coroutines.delay(10) }
+        assertTrue(s.awaitRecycled(), "cancelled session must be recycled before cancelAndJoin returns")
         assertEquals(0, e.liveInstances)
         // Next page gets a fresh native instance.
         b.blockUntilStopped = false
@@ -208,7 +208,7 @@ class TesseractOcrEngineTest {
         assertTrue(ex.message!!.contains("native boom"))
         b.failWith = OutOfMemoryError("big page")
         assertThrows(OcrException.OutOfMemory::class.java) { runBlocking { e.recognize(image, en) } }
-        withTimeout(2_000) { while (b.sessions.any { !it.recycled }) kotlinx.coroutines.delay(10) }
+        assertTrue(b.awaitAllRecycled(), "failed workers must be recycled before recognize() returns")
         assertEquals(0, e.liveInstances)
     }
 
@@ -220,7 +220,7 @@ class TesseractOcrEngineTest {
         assertEquals(1, e.liveInstances)
         e.close()
         e.close()
-        withTimeout(2_000) { while (!b.sessions[0].recycled) kotlinx.coroutines.delay(10) }
+        assertTrue(b.sessions[0].awaitRecycled(), "close() must finish recycle before returning")
         assertEquals(1, b.sessions[0].calls.count { it == "recycle" })
         assertEquals(0, e.liveInstances)
         e.recognize(image, en)

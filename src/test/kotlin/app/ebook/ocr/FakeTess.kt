@@ -25,6 +25,17 @@ class FakeTessBackend(
     val pagesReleased = AtomicInteger()
     val recognizing = CountDownLatch(1)
 
+    /** Waits until every session created so far has been recycled. Test hook; not part of TessBackend. */
+    fun awaitAllRecycled(timeoutMs: Long = 5_000): Boolean {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        val snapshot = synchronized(sessions) { sessions.toList() }
+        for (s in snapshot) {
+            val left = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(0L)
+            if (!s.awaitRecycled(left)) return false
+        }
+        return true
+    }
+
     override fun newSession(): TessSession = FakeSession(this).also { synchronized(sessions) { sessions += it } }
 
     override fun preparePage(image: OcrImage, rotationDegrees: Int, maxLongSidePx: Int): TessPage {
@@ -47,8 +58,13 @@ class FakeTessBackend(
         var psm = -1
         var initArgs: Triple<String, String, Int>? = null
         val stopped = CountDownLatch(1)
+        val recycledLatch = CountDownLatch(1)
         @Volatile var recycled = false
         var clears = 0
+
+        /** Waits until [recycle] has run. Test hook; not part of TessSession. */
+        fun awaitRecycled(timeoutMs: Long = 5_000): Boolean =
+            recycledLatch.await(timeoutMs, TimeUnit.MILLISECONDS)
 
         private fun enter(name: String) {
             synchronized(this) {
@@ -82,7 +98,15 @@ class FakeTessBackend(
         override fun version(): String? = "5.5.1-fake"
         override fun stop() { synchronized(this) { calls += "stop" }; stopped.countDown() }
         override fun clear() { enter("clear"); clears++; exit() }
-        override fun recycle() { synchronized(this) { calls += "recycle"; threads += Thread.currentThread().name }; recycled = true }
+        override fun recycle() {
+            synchronized(this) {
+                if (recycled) return
+                calls += "recycle"
+                threads += Thread.currentThread().name
+                recycled = true
+            }
+            recycledLatch.countDown()
+        }
     }
 }
 

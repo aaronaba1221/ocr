@@ -13,8 +13,11 @@
 // an S22 thermal/memory test, each instance holds its own model, roughly tens of MB, UNVERIFIED on device).
 // Cancellation: the coroutine returns immediately; TessBaseAPI.stop() is called on the worker's session, and a worker
 // whose run was cancelled is recycled (native memory freed) instead of being reused, because whether stop()'s flag is
-// reset for the next getUTF8Text() is UNVERIFIED in Tesseract4Android.
-// Native memory: clear() after every page, recycle() on close() / after cancellation; bitmap copies are recycled.
+// reset for the next getUTF8Text() is UNVERIFIED in Tesseract4Android. destroy() waits for recycle to finish, so
+// cancel/close do not return while the native instance is still being torn down. A cancelled worker is marked dead
+// under the pool lock and evicted if giveBack already parked it in the idle list (those two can race).
+// Native memory: clear() and page.release() run on the worker thread before recognize() resumes the caller; recycle()
+// on close() / after cancellation; bitmap copies are recycled.
 
 package app.ebook.ocr.tesseract
 
@@ -38,6 +41,7 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
@@ -123,14 +127,28 @@ class TesseractOcrEngine(
     /** Number of live native instances (idle + busy). For tests and diagnostics. */
     val liveInstances: Int get() = synchronized(poolLock) { idle.size + busy.size }
 
-    private fun borrow(): Worker = synchronized(poolLock) {
-        closeRequested = false
-        val w = idle.removeFirstOrNull() ?: Worker(
-            backend.newSession(),
-            Executors.newSingleThreadExecutor { r -> Thread(r, "tesseract-${threadCounter.incrementAndGet()}").apply { isDaemon = true } },
-        )
-        busy += w
-        w
+    private fun newWorker(): Worker = Worker(
+        backend.newSession(),
+        Executors.newSingleThreadExecutor { r -> Thread(r, "tesseract-${threadCounter.incrementAndGet()}").apply { isDaemon = true } },
+    )
+
+    private fun borrow(): Worker {
+        val discarded = mutableListOf<Worker>()
+        val w = synchronized(poolLock) {
+            closeRequested = false
+            var found: Worker? = null
+            while (found == null) {
+                val next = idle.removeFirstOrNull()
+                when {
+                    next == null -> found = newWorker().also { busy += it }
+                    next.dead -> discarded += next
+                    else -> found = next.also { busy += it }
+                }
+            }
+            found
+        }
+        discarded.forEach(::destroy)
+        return w
     }
 
     private fun giveBack(w: Worker) {
@@ -141,15 +159,49 @@ class TesseractOcrEngine(
         if (discard) destroy(w)
     }
 
-    /** Recycles the session ON its own thread (after any queued work), then stops the thread. */
+    /**
+     * Marks [w] dead under [poolLock]. If cancellation or a failure races with [giveBack] and the worker
+     * is already sitting in [idle], evict it and destroy it so a later [recognize] cannot reuse a stopped session.
+     */
+    private fun markDead(w: Worker) {
+        val evicted = synchronized(poolLock) {
+            w.dead = true
+            idle.remove(w)
+        }
+        if (evicted) destroy(w)
+    }
+
+    /**
+     * Stops any in-flight recognize, recycles the session on its own thread, and waits until that work (and
+     * recycle) has finished. [stop] / [close] / a cancelled [recognize] therefore do not return while the
+     * native instance is still being torn down.
+     */
     private fun destroy(w: Worker) {
         w.dead = true
+        // Unblock a recognize still sitting in TessBaseAPI so the queued recycle can run. Idempotent if already stopped
+        // or recycled; avoids awaitTermination deadlocking on a worker that has not yet seen invokeOnCancellation.
+        runCatching { w.session.stop() }
         try {
             w.executor.execute { runCatching { w.session.recycle() } }
         } catch (_: RejectedExecutionException) {
             runCatching { w.session.recycle() }
         }
         w.executor.shutdown()
+        val terminated = try {
+            w.executor.awaitTermination(10, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!terminated) {
+            w.executor.shutdownNow()
+            runCatching { w.session.recycle() }
+            try {
+                w.executor.awaitTermination(2, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- OcrEngine
@@ -193,8 +245,8 @@ class TesseractOcrEngine(
             val start = System.nanoTime()
             cont.invokeOnCancellation {
                 cancelled.set(true)
-                w.dead = true // never reuse a session whose run was stopped
                 runCatching { w.session.stop() }
+                markDead(w) // never reuse a session whose run was stopped; evict if giveBack already parked it in idle
             }
             try {
                 w.executor.execute {
@@ -203,41 +255,50 @@ class TesseractOcrEngine(
                         if (cancelled.get()) return@execute
                         ensureInitialized(w, langs, langArg)
                         if (cancelled.get()) return@execute
-                        page = backend.preparePage(image, request.rotationDegrees, request.maxLongSidePx ?: defaultMaxLongSidePx)
+                        val prepared = backend.preparePage(image, request.rotationDegrees, request.maxLongSidePx ?: defaultMaxLongSidePx)
+                        page = prepared
                         w.session.setPageSegMode(psmFor(request.segmentation))
-                        w.session.setImage(page)
+                        w.session.setImage(prepared)
                         val words = w.session.recognizeWords()
                         if (cancelled.get()) return@execute
-                        val blocks = TessResultMapper.map(words, page.scale, page.uprightWidth, page.uprightHeight, request.wantWords, request.minConfidence)
+                        val blocks = TessResultMapper.map(words, prepared.scale, prepared.uprightWidth, prepared.uprightHeight, request.wantWords, request.minConfidence)
                         val version = cachedVersion ?: w.session.version().also { cachedVersion = it }
-                        cont.resume(
-                            OcrPageResult(
-                                blocks = blocks,
-                                imageWidth = page.uprightWidth,
-                                imageHeight = page.uprightHeight,
-                                detectedRotationDegrees = null,
-                                languages = langs.mapNotNull(TessLanguageCodes::toBcp47),
-                                engineId = ENGINE_ID,
-                                engineVersion = version,
-                                elapsedMillis = (System.nanoTime() - start) / 1_000_000,
-                                raw = if (includeHocr) w.session.hocr() else null,
-                            ),
+                        val result = OcrPageResult(
+                            blocks = blocks,
+                            imageWidth = prepared.uprightWidth,
+                            imageHeight = prepared.uprightHeight,
+                            detectedRotationDegrees = null,
+                            languages = langs.mapNotNull(TessLanguageCodes::toBcp47),
+                            engineId = ENGINE_ID,
+                            engineVersion = version,
+                            elapsedMillis = (System.nanoTime() - start) / 1_000_000,
+                            raw = if (includeHocr) w.session.hocr() else null,
                         )
+                        // Release the prepared page BEFORE resume so recognize() cannot return while native/bitmap
+                        // memory is still live (and so tests are not racing the worker's finally).
+                        runCatching { w.session.clear() }
+                        prepared.release()
+                        page = null
+                        if (cancelled.get()) return@execute
+                        cont.resume(result)
                     } catch (e: OutOfMemoryError) {
-                        w.dead = true
+                        markDead(w)
                         cont.resumeIfActive { OcrException.OutOfMemory(e) }
                     } catch (e: OcrException) {
                         cont.resumeIfActive { e }
                     } catch (e: Exception) {
-                        w.dead = true
+                        markDead(w)
                         cont.resumeIfActive { OcrException.EngineFailure("Tesseract failed: ${e.message}", e) }
                     } finally {
-                        runCatching { w.session.clear() }
-                        page?.release()
+                        // Skipped on the success path, which already cleared and released before resume.
+                        if (page != null) {
+                            runCatching { w.session.clear() }
+                            page.release()
+                        }
                     }
                 }
             } catch (e: RejectedExecutionException) {
-                w.dead = true
+                markDead(w)
                 cont.resumeWithException(OcrException.EngineFailure("Tesseract worker is shut down", e))
             }
         }
@@ -251,7 +312,7 @@ class TesseractOcrEngine(
         if (w.initializedLang == langArg) return
         synchronized(installLock) { langs.forEach { installer.ensureInstalled(it) } }
         if (!w.session.init(dataPath.path, langArg, TessConst.OEM_LSTM_ONLY)) {
-            w.dead = true
+            markDead(w)
             throw OcrException.ModelMissing("tessdata:$langArg (TessBaseAPI.init failed)")
         }
         w.initializedLang = langArg
