@@ -1,0 +1,8 @@
+// Out-of-repo init script: adds the big androidTest assets dir (OCR_TEST_ASSETS) to :ocr's androidTest source set.
+allprojects { p ->
+    if (p.path == ':ocr' && System.getenv('OCR_TEST_ASSETS')) {
+        p.pluginManager.withPlugin('com.android.library') {
+            p.android.sourceSets.getByName('androidTest').assets.directories.add(System.getenv('OCR_TEST_ASSETS'))
+        }
+    }
+}

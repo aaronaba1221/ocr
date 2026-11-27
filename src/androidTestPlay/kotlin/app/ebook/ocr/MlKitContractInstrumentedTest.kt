@@ -1,5 +1,5 @@
-// UNCOMPILED against a device build and NEVER RUN. Each test pins one assumption that MlKitOcrEngine / MlKitTextMapper make
-// about ML Kit and that could not be verified without a device (see the UNVERIFIED notes in those files).
+// Instrumented contract tests for ML Kit (play flavor): each test pins one assumption that MlKitOcrEngine / MlKitTextMapper make
+// about ML Kit. First run: see docs/DEVICE_TEST_RESULTS.md (emulator, functional only; the real S22 run is still open).
 package app.ebook.ocr
 
 import android.graphics.Bitmap

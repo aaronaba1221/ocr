@@ -26,6 +26,12 @@ class OcrMetricsTest {
         assertEquals("\"it's\" - ok", OcrMetrics.lenient("\u201CIt\u2019s\u201D \u2014 OK"))
     }
 
+    /** Unicode White_Space collapses like Python's \\s (NBSP, thin space, ideographic space, NEL). Regression: (?U) crashed Android's ICU regex. */
+    @Test
+    fun unicodeWhitespaceCollapsesWithoutInlineFlags() {
+        assertEquals("a b c d e", OcrMetrics.strict("a\u00A0b\u2009c\u3000d\u0085 e"))
+    }
+
     @Test
     fun swappedColumnsKeepBagF1ButLoseReadingOrder() {
         val left = "alpha bravo charlie delta echo foxtrot golf hotel india juliet"

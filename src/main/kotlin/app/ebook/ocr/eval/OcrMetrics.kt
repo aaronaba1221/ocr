@@ -37,8 +37,9 @@ object OcrMetrics {
     const val MAX_ALIGNED_WORDS: Int = 4000
 
     private val HYPHEN_LINEBREAK = Regex("(?<=[\\p{L}\\p{N}_])-\\s*\\n\\s*(?=[\\p{L}\\p{N}_])")
-    // (?U): Unicode \\s, so NBSP and thin spaces count as whitespace exactly like Python re.
-    private val WHITESPACE = Regex("(?U)\\s+")
+    // Unicode White_Space (what Python re matches with \s), spelled out: Java's inline flag (?U) is a PatternSyntaxException on
+    // Android's ICU regex engine (found by the first emulator run), and plain \s there is not guaranteed to cover NBSP and thin spaces.
+    private val WHITESPACE = Regex("[\\t\\n\\u000B\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+")
     private val QUOTES_SINGLE = Regex("[\u2018\u2019\u201A\u201B\u2032\u02BC`\u00B4]")
     private val QUOTES_DOUBLE = Regex("[\u201C\u201D\u201E\u201F\u2033\u00AB\u00BB]")
     private val DASHES = Regex("[\u2010-\u2015\u2212]")
