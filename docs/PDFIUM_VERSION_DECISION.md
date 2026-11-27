@@ -52,3 +52,7 @@ library's, which is **identical bit for bit** in both versions. The only differe
 * 32-bit ABIs (`armeabi-v7a`, `x86`) are 4 KB aligned in both versions; Play's 16 KB rule concerns 64-bit libraries only. An upstream commit (2026-11-10, "force the 32-bit builds to 16K aligned") is unreleased.
 * The Kotlin wrapper in 2.0.3 is a different line from the alpha; if upstream abandons 2.x we move to 3.x (then geokt types and a re-check of `PdfiumTextProbe`).
 * **If the alpha were ever chosen instead:** pin it by SHA-256 (3.0.4-alpha01: `pdfiumandroid` AAR 407,147 B, `-core` 9,788,401 B, `-api` 45,348 B, `geokt-android-1.0.3` 101,645 B; hashes in `/workspace/pdf-bench/IGNORED_FILES.sha256`) and list it as a release blocker.
+
+## F-Droid (2026-11-27 follow-up)
+
+The `free` flavor should **not** depend on this Maven artifact. F-Droid practice is to build PDFium from source; a prebuilt `libpdfium.so` has been a review blocker (fdroiddata issue 3926 / Saber). Recommendation and options: `LICENSES.md` section F. The 2.0.3 pin above still applies to the `play` flavor.

@@ -89,36 +89,167 @@ only code whose copyright we hold. Therefore every third-party GPL/AGPL componen
 | Modules outside `:ocr` (not checked by Lens) | e.g. Piper `piper1-gpl` (GPL-3.0), espeak-ng (GPL-3.0-or-later), libmobi (LGPL-3.0) — from general knowledge, UNVERIFIED | Yes | **No for GPL ones** (same reason as MuPDF) | Yes | **Owners of the TTS/reader modules must check this.** A GPL phonemiser in the `play` APK alongside ML Kit breaks the plan |
 
 **GPL dependency check for `:ocr` (2026-11-27):** the `:ocr` runtime classpath in both flavors contains **no**
-GPL/AGPL/LGPL library: coroutines, serialization, Tesseract4Android (+ bundled C libraries), PdfiumAndroid (+ api,
-core, geokt, Guava) and, in `play` only, ML Kit and its Google dependencies. Bundled C code inside PDFium (FreeType's
+GPL/AGPL/LGPL library: coroutines, serialization, Tesseract4Android (+ bundled C libraries), PdfiumAndroid 2.0.3 (+ api, core, Guava) and, in `play` only, ML Kit and its Google dependencies. Bundled C code inside PDFium (FreeType's
 dual FTL/GPL-2.0 licence) needs confirmation that it is used under the FTL (UNVERIFIED).
 
 ## F. F-Droid (the `free` flavor)
 
-Source: https://f-droid.org/docs/Inclusion_Policy/ and https://f-droid.org/docs/Build_Metadata_Reference/ (read 2026-11-27).
-* "Google Play Services and Firebase and Crashlytics and proprietary ad/tracking SDKs are strictly forbidden";
-  upstream must offer "a build flavour that does not require these dependencies". → our `free` flavor (graph check passes, section 0).
-* "All binary dependencies including JAR files must originate either from source compilation or Debian"; prebuilt FLOSS
-  binaries are allowed only from trusted repos (Maven Central, Google Maven, OSS Sonatype, OSS JFrog, JitPack.io, Clojars) and must be freely licensed.
+Sources read 2026-11-27 (America/New_York). Not legal advice. Playwright could not be used (the box browser was already
+in use by another agent); SearXNG was up but general-web results were unusable; the facts below are from primary
+sources fetched directly (fdroidserver, fdroiddata, Inclusion Policy, GitLab issues/MRs).
 
-**Status of each binary in the `free` build (decision 2026-11-27, Jojo: one source build for both flavors):**
+### F.1 Policy and what `fdroid scanner` actually flags
 
-| Component | How it enters `free` | F-Droid rule |
+Inclusion Policy (https://f-droid.org/docs/Inclusion_Policy/, read 2026-11-27):
+* "All binary dependencies including JAR files must originate either from source compilation or Debian repository
+  downloads. Prebuilt binaries should only come from authorized trusted sources."
+* "Applications can download prebuilt FLOSS binaries with specific conditions from trusted Maven repositories"
+  (Maven Central, Google Maven, OSS Sonatype, OSS JFrog, JitPack.io, Clojars). "Those binaries must still be freely
+  licensed, simply being included in one of those repositories is not enough."
+* Google Play Services, Firebase, Crashlytics and proprietary ad/tracking SDKs are forbidden; a FLOSS build flavour
+  is required. → our `free` flavor (Gradle graph check passed, section 0).
+
+`fdroidserver/scanner.py` (`scan_source`, `scan_binary`), read from
+https://gitlab.com/fdroid/fdroidserver/-/raw/master/fdroidserver/scanner.py
+(GitHub path history: commit `380d986c60271b666081b2f625e91d37b4a9ae89`, 2026-11-10, "scanner: also check ivy").
+Live SUSS signatures: https://fdroid.gitlab.io/fdroid-suss/suss.json (104 signatures, fetched 2026-11-27). **None**
+mention pdfium, libpdfium, PdfiumAndroid or `io.legere`.
+
+What the scanner does, from the code:
+* `scan_source` walks the **checked-out source tree** (after `prebuild`, before the main Gradle/`build` step). It
+  treats a file whose name matches `.*\.so(\..+)*$` as a fatal **"shared library"** problem, and `.aar` / `.jar` /
+  `.a` the same way, unless `scanignore` / `scandelete` applies (or the path looks like a test). It also rejects
+  Gradle `maven { url }` values outside the trusted-repo list (Maven Central is listed as `repo1.maven.org/maven2`
+  and `maven.google.com`). It does **not** unpack Gradle/Maven-cache AARs, and it does not look inside a dependency
+  that is only downloaded during the later `build` phase.
+* `scan_binary` (the built APK) runs `dexdump` and matches class names against SUSS; it also rejects extra APK
+  signing blocks and a `debuggable` flag. It does **not** inspect `lib/**/*.so` in the APK.
+
+Consequence for `io.legere:pdfiumandroid:2.0.3` from Maven Central: the automated scanner will **not** flag the
+`libpdfium.so` inside that AAR, because Gradle fetches it at build time, after `scan_source`, and `scan_binary`
+does not look at native libraries. That is not the same as "a reviewer will accept it."
+
+### F.2 What shipped F-Droid apps actually do with PDFium
+
+fdroiddata was read from a sparse clone at commit `0b60898f4ad4679b996248a9d683f77e397fd1bd`
+(2026-11-27 12:30:57 UTC = 07:30 EST). Metadata URLs below are `https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/<file>`.
+A content search of `metadata/` and `srclibs/` found **no** `io.legere` and **no** app that depends on
+PdfiumAndroid / PdfiumAndroidKt as a Maven artifact.
+
+Apps that ship PDFium all **build it from source** in the `build:` phase (after the scan), usually via the
+`pdfium-binaries` or `ynkfish-PdfiumAndroid` srclib, or an upstream script using depot_tools / GN / Ninja:
+
+| App | Metadata | What I read in the latest build block |
 |---|---|---|
-| **Tesseract4Android 4.9.0** (+ Tesseract, Leptonica, libjpeg, libpng) | **Compiled from source** from the git submodule `third_party/Tesseract4Android` (commit `15c534717b1cb58261b58d4e4c1200c7f81f668c`) by `:tesseract4android` with NDK r27d + CMake. The vendored AAR (`vendor/maven`) was **deleted**; the build is shared by `play` and `free`, so there is no flavor-specific native path and no checksum path to maintain (the submodule commit is the pin). | "from source compilation": satisfied. **Build verified on the box 2026-11-27** (Gradle 9.9.2, AGP 9.5.3, NDK r27d, CMake 3.31.6): all four ABIs built; arm64-v8a and x86_64 libraries 16 KB aligned; the public Java API equals the old vendored AAR's (javap diff). Not verified: F-Droid's own build server and `fdroid build`/`scanner`, a device run of the result |
-| PdfiumAndroid 2.0.3 (+ api, core with prebuilt PDFium `.so`) | Maven Central, Apache-2.0 | allowed as a prebuilt FLOSS binary from a trusted repo ("simply being in the repo is not enough": the PDFium binary inside must be FLOSS: BSD-3 PDFium + bundled libraries, provenance gap in upstream issue #54). **Risk:** F-Droid may still ask for PDFium to be built from source; a source build is not attempted. Open |
-| kotlinx, androidx.annotation, Guava | Maven Central / Google Maven | allowed |
-| `eng.traineddata` (data, Apache-2.0) | asset in the repo | freely licensed asset |
-| ML Kit | **never in `free`** (proprietary) | forbidden |
-| MuPDF (not used) | `maven.ghostscript.com` is not trusted | would need a source build |
+| **Saber** | `com.adilhanney.saber.yml` | `./patches/post/disable_prebuilt_pdfium.sh` then `./scripts/build_pdfium.sh` (arm / arm64 / x64), NDK r28c. History: issue [#3926](https://gitlab.com/fdroid/fdroiddata/-/issues/3926) "Prebuilt libpdfium in Saber" (closed 2026-05-24 12:05 EDT). The author wrote that v1.33.3 was "blocked because of a prebuilt libpdfium.so" after a download was moved into `prebuild` (so the scanner saw it), that they had used the prebuilt before, and that they were "trying to build libpdfium from source as requested." Maintainer comments were not readable (GitLab notes API 401). The issue was closed by merging [MR !38937](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/38937) ("Update Saber to v1.34.1, build pdfium from source", merged 2026-05-24 12:05 EDT), which "Closes" #3926. |
+| **MJ PDF** | `com.gitlab.mudlej.MjPdfReader.yml` | `python3 build_dependencies.py --pdfium from-source --abi <abi>`, NDK r28c, four ABI-split APKs. [MR !45569](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/45569) (merged 2026-08-16 23:40 EDT) says this "follows the from-source PDFium build approach accepted for Saber in !38937," and that PDFium is "fetched with depot_tools/gclient and compiled with GN and Ninja." |
+| **PlainApp** | `com.ismartcoding.plain.yml` | srclib `ynkfish-PdfiumAndroid@e78b5da4…`, `NDK_ROOT=$$NDK$$ BUILD_ARCHS=<abi> bash build.sh`, then `gradle assembleRelease` and the AAR is copied into `lib/libs`. `scandelete: lib/libs`. NDK r28c. The srclib (`srclibs/ynkfish-PdfiumAndroid.yml`) is https://github.com/ynkfish/PdfiumAndroid and runs `Prepare: rm -rf jni/lib/*/*.so` (prebuilt natives in that tree are deleted before the build). |
+| **Butterfly** | `dev.linwood.butterfly.yml` | srclib `pdfium-binaries@chromium/8125`; the pdfrx/pdfium_dart hook is patched so it no longer downloads GitHub release tarballs; `./build.sh -b "$PDFium_BRANCH" android {arm,arm64,x64}` in `build:`. NDK r28c. |
+| **Wispar** | `app.wispar.wispar.yml` | same pattern, `pdfium-binaries@chromium/7811`, NDK r27. |
+| **AxiChat** | `im.axi.axichat.yml` | same pattern, `pdfium-binaries@chromium/7520`; only `android arm64` is actually compiled, then the tarball is copied to the other ABI names. NDK 28.2.13676358. |
 
-**Draft F-Droid recipe fields (UNVERIFIED, never run through `fdroid build`):** `submodules: yes`; `ndk: r27d` (or `27.3.13750724`;
-the metadata reference accepts both schemes, whether the build server offers r27d is unverified); `gradle: free`;
-`gradleprops: ocr.cmake.version=3.22.1` if the build server lacks CMake 3.31.6 (upstream's own pin is CMake 3.22.1 and NDK
-27.2.12479018; our module honours `-Pocr.ndk.version`, `-Pocr.cmake.version`, `-Pocr.abis`). `scanignore` should not be needed (no binaries in the tree except the
-bundled `eng.traineddata`, a data file; PdfiumAndroid's `.so` comes from Maven).
+`srclibs/pdfium-binaries.yml` is https://github.com/bblanchon/pdfium-binaries (the standard Chromium PDFium
+build scripts). GitHub release tarballs from that project are **not** a trusted Maven repo; every recipe above
+patches out the download and rebuilds in `build:`.
+
+PDF readers that do **not** use PDFium (they use MuPDF, built from source):
+
+| App | Metadata | Engine in the latest recipe |
+|---|---|---|
+| **Librera** | `com.foobnix.pro.pdf.reader.yml` | srclib `MuPDF@1.28.5`, `Builder/link_to_mupdf_1.28.5.sh`, NDK r29, `gradle: fdroid` |
+| **Orion Viewer** | `universe.constellation.orion.viewer.yml` | `gradle -b thirdparty_build.gradle downloadAndPatchDjvu downloadAndMakeMupdf`; `scandelete: nativeLibs`; NDK 23.2.8568313 |
+| **MuPDF viewer** | `com.artifex.mupdf.viewer.app.yml` | `submodules: true`, `sed` deletes `maven.ghostscript.com`, `make -C ../jni/libmupdf generate`, NDK r28c |
+| **Document Viewer** | `org.sufficientlysecure.viewer.yml` | MuPDF via `./init.sh` + `buildjni: yes`, NDK r16b. **Archived** (`ArchivePolicy: 0`); Anti-Feature KnownVuln (MuPDF 1.11); "No longer maintained" |
+| **KOReader** | `org.koreader.launcher.fdroid.yml` | `./kodev release android-*`, `submodules: true`, NDK r23c. The metadata does not mention PDFium |
+
+**Not in fdroiddata** (raw metadata 404 on 2026-11-27): `app.grapheneos.pdfviewer`, `org.grapheneos.pdfviewer`,
+`com.gsnathan.pdfviewer` (Pdf Viewer Plus). I did not find another id for those apps. Their engines are therefore
+**not evidenced** from F-Droid metadata. No Readium-based reader in fdroiddata was found to mention PDFium.
+
+### F.3 Options for our `free` flavor
+
+Our text-layer probe (`PdfTextProbeFactory` / `PdfTextApi`) already has three backends: `PdfRenderer.Page.getTextContents()`
+on API 35+, `PdfRendererPreV` on API 31–34 with S Extensions ≥ 13, and Pdfium otherwise (API 26–30, and 31–34 without
+the extension). Rendering for OCR always uses the platform `PdfRenderer`. minSdk is 26.
+
+**(a) Build PDFium (and a Java binding) from source**, via a fdroiddata `srclib` and a `build:` script, copying the
+pattern accepted for Saber and MJ PDF (depot_tools / gclient, GN, Ninja) or the `pdfium-binaries` / `ynkfish-PdfiumAndroid`
+scripts already in fdroiddata.
+
+* Coverage: same as today on every API 26+ device (text-layer probe + skip-OCR on born-digital PDFs).
+* Effort: **high**. Saber’s author described an offline Chromium build as difficult (the tree pulls its own NDK,
+  depot_tools, and `third_party`). Once a script exists, CI is still heavy (per-ABI native builds; Butterfly runs
+  `build.sh` three times). `io.legere:pdfiumandroid` has no documented “drop in a source-built `libpdfium.so`” hook
+  (upstream README, read 2026-11-27, is Maven consumption only), so we would also need a packaging shim (replace the
+  AAR’s JNI, or switch the `free` binding to ynkfish-PdfiumAndroid and adapt `PdfiumTextProbe` — a second API). First
+  landing: on the order of days to a couple of weeks, plus ongoing Chromium/NDK churn. Not started.
+* F-Droid fit: this is the approach reviewers have accepted for PDFium.
+
+**(b) No PDFium in `free`. Use the platform text APIs, OCR everything else.** Move `io.legere:pdfiumandroid` to
+`playImplementation` (it stays in `play`). In `free`, `PdfTextProbeFactory` uses `PdfRenderer` / `PdfRendererPreV` when
+`PdfTextApi` says they exist, and otherwise treats the PDF as needing OCR (`PdfTextLayerGate.ocrAll` / no embedded-text
+shortcut). **Not implemented yet** (today both flavors depend on the Maven AAR).
+
+* Coverage at minSdk 26: **API 35+** — same text-layer probe as `play` (platform). **API 31–34 with S Extensions ≥ 13**
+  — same, via `PdfRendererPreV`. **API 26–30, and 31–34 without that extension** — **no text extraction**; every page
+  is OCRed, including born-digital PDFs that already have a text layer. That is slower and can be less accurate than
+  reading the layer (our desktop Constitution pages were still ~14 % CER against GPO HTML even *with* a text layer,
+  so OCR is not free). The official timing device (Galaxy S22) is API 31+ and *may* have the extension; that is
+  UNVERIFIED on a unit.
+* Effort: small (Gradle flavor dependency + factory fallback; the two platform probes already exist and have JVM
+  tests for the API-level gate). One product behaviour to accept: older `free` devices OCR more.
+* F-Droid fit: no prebuilt PDFium at all. Cleanest against both the scanner and the practice in F.2.
+
+**(c) Other options found**
+
+* **(c1) Keep Maven Central PdfiumAndroid in `free`.** Policy letter allows a prebuilt FLOSS AAR from Maven Central;
+  the scanner will not see the `.so`. There is **no** fdroiddata example of `io.legere:pdfiumandroid`, and Saber #3926
+  shows a prebuilt `libpdfium.so` was a review blocker even when it had previously been downloaded after the scan.
+  I would not count on this surviving a human review. Licence provenance of the bundled third-party code inside
+  PDFium remains a gap (upstream PdfiumAndroidKt issue #54).
+* **(c2) MuPDF from source, `free` only.** Common and well-trodden on F-Droid (Librera, Orion, the official viewer).
+  Incompatible with `play` + ML Kit (AGPL; our section 7 permission cannot cover Artifex). We already decided against
+  a flavor-specific PDF engine (two code paths). The MuPDF AAR repo (`maven.ghostscript.com`) is not trusted; F-Droid
+  builds MuPDF from the git tree and even deletes that Maven URL (MuPDF viewer recipe).
+* **(c3) OCR every PDF page in `free`, no text-layer probe at all.** Even simpler than (b), worse UX on API 35+
+  devices that already have a platform text API.
+
+### F.4 Recommendation (2026-11-27)
+
+**Do (b) for `free`; keep PdfiumAndroid 2.0.3 from Maven Central in `play` only.**
+
+Reason: F-Droid’s *practice* for PDFium is a from-source build (F.2), and a prebuilt `libpdfium.so` has already been
+a documented inclusion blocker (Saber #3926). Option (a) is the review-proof way to keep text-layer coverage on API
+26–34, but the cost is a Chromium/GN pipeline and a packaging shim we do not have. Option (b) uses code we already
+ship, adds no prebuilt native library to `free`, and keeps full text-layer extraction on API 35+ and on 31–34 devices
+with S Extensions 13. The gap is older devices; that is acceptable unless product later requires born-digital
+text-layer detection on API 26–34 in `free`, in which case do (a).
+
+Do **not** ship MuPDF in `play`. Do **not** treat Maven Central PdfiumAndroid as a settled F-Droid yes.
+
+**Code follow-up (not done in this documentation change):** move `implementation(libs.ocr.pdfiumandroid)` to
+`playImplementation`, and make `PdfTextProbeFactory` in `free` fall through to OCR when the platform text API is
+missing, instead of opening `PdfiumTextProbe`.
+
+### F.5 Status of the other binaries, and the draft recipe
+
+| Component | How it should enter `free` | F-Droid rule |
+|---|---|---|
+| **Tesseract4Android 4.9.0** | Compiled from the git submodule by `:tesseract4android` (NDK r27d + CMake), both flavors. Vendored AAR removed. | "from source compilation." Build verified on the box 2026-11-27 (Gradle 9.9.2, AGP 9.5.3, NDK r27d, CMake 3.31.6). Not verified: F-Droid’s build server, `fdroid build`/`scanner`, a device run |
+| **PdfiumAndroid** | **`play` only** (Maven Central 2.0.3). **`free`: not included** (recommendation F.4). | See F.3–F.4 |
+| kotlinx, androidx.annotation, Guava | Maven Central / Google Maven (Guava only if something in `free` still pulls it; after the Pdfium split it may drop out of `free` — UNVERIFIED until the Gradle change) | allowed |
+| `eng.traineddata` | asset, Apache-2.0 | freely licensed asset |
+| ML Kit | never in `free` | forbidden |
+| MuPDF | not used | would need a source build; `maven.ghostscript.com` is not trusted |
+
+**Draft F-Droid recipe fields (UNVERIFIED, never run through `fdroid build`):** `submodules: yes`; **`ndk: r27d`**
+(the metadata reference accepts `r27d` or `27.3.13750724`; Jojo: r27d can be pinned. Whether the build server offers
+r27d is still unverified); `gradle: free`; `gradleprops: ocr.cmake.version=3.22.1` only if the server lacks CMake
+3.31.6 (the Tesseract module honours `-Pocr.ndk.version`, `-Pocr.cmake.version`, `-Pocr.abis`). No `scanignore` for
+PDFium (it must not be in the `free` tree or the `free` dependency graph). `scanignore` should not be needed at all
+once Pdfium is play-only (the only binary-looking asset is `eng.traineddata`, a data file). No `pdfium-binaries` /
+`ynkfish-PdfiumAndroid` srclib unless we later do (a).
 
 ## G. Notices screen / attribution (to do, not done)
 Generate the in-app notices from this ledger per flavor (the `free` list must not mention ML Kit as included). The
-plain-language text for the exception is in `docs/GPL_EXCEPTION_DRAFT.md` section 2. The GPL-3.0 text and the
-Apache-2.0 NOTICE files of Tesseract/Leptonica/PDFium must be shipped.
+plain-language text for the exception is in `docs/GPL_EXCEPTION_DRAFT.md` section 2. The GPL-3.0 text and the Apache-2.0 / BSD NOTICE files of Tesseract, Leptonica and (in `play` only) PDFium must be shipped. IJG (libjpeg) requires the 'based in part on the work of the Independent JPEG Group' sentence (section A).

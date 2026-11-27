@@ -24,7 +24,7 @@ shaped this design:
    GPL/AGPL code (MuPDF, Ghostscript, iText, DjVuLibre) can never be in `play` (it cannot be combined with
    proprietary ML Kit and our permission cannot cover it); at most `free`. Details: `LICENSES.md` sections 0, E, F.
    epublib's licence is unverified.
-4. **PDF engine:** PdfiumAndroid **2.0.3 stable** in both flavors (`docs/PDFIUM_VERSION_DECISION.md`); MuPDF evaluated and not adopted (`docs/PDF_ENGINE_COMPARISON.md`).
+4. **PDF engine:** PdfiumAndroid **2.0.3 stable** in `play`. The `free` flavor should use the platform `PdfRenderer` / `PdfRendererPreV` text APIs and OCR on older devices, and should not depend on the Maven AAR (`LICENSES.md` §F; recommendation 2026-11-27). The Gradle split is **not implemented yet**. MuPDF evaluated and not adopted (`docs/PDF_ENGINE_COMPARISON.md`, `docs/PDFIUM_VERSION_DECISION.md`).
 5. **Contributors:** DCO, no CLA (`CONTRIBUTING.md`); the user is currently the sole copyright holder (as reported by Jojo, unverified).
 
 ---

@@ -6,7 +6,7 @@ OCR and document-text pipeline for the ebook reader with cloned-voice read-aloud
 
 ## Shipped defaults
 * **Engine policy:** `play`: `OcrEnginePolicy.SHIPPED`/`PLAY` = `EVIDENCE_ORDER` (Tesseract, ML Kit, PP-OCR). `free`: `OcrEnginePolicy.FREE` (Tesseract, PP-OCR; no ML Kit fast path; Tesseract is the full path). See `DESIGN.md` §3.1, `OcrPageRouter`, `FlavorEngineGuard`.
-* **PDF engine:** PdfiumAndroid in both flavors; MuPDF not adopted (`docs/PDF_ENGINE_COMPARISON.md`).
+* **PDF engine:** PdfiumAndroid 2.0.3 in `play` (Maven Central). **`free` should not ship PDFium** (F-Droid practice; `LICENSES.md` §F, recommendation (b): platform text APIs + OCR). Not yet moved off the shared Gradle dependency. MuPDF not adopted (`docs/PDF_ENGINE_COMPARISON.md`, `docs/PDFIUM_VERSION_DECISION.md`).
 * **Routing:** multi-column pages (column detector) always go to Tesseract. Single-column pages may use ML Kit as a fast path and fall back to Tesseract when confidence is low, the page needs review, ML Kit fails, or the resolver later reports two or more columns.
 * **Reference device** for timing, memory and threshold calibration: **Samsung Galaxy S22** (8 GB RAM typical SKU; Snapdragon 8 Gen 1 or Exynos 2200 by region). No on-device OCR numbers exist yet; do not quote the Xeon benchmark seconds as phone estimates. `OcrRequest.maxThreads` stays unset (engine default); prefer the single-thread Tesseract4Android artifact until an S22 thermal test exists.
 * **Corpus:** public-domain scans only (Wikisource/Commons, Internet Archive, Gutenberg). The owner will not supply phone-scanned pages; photo-like categories use real PD scans where they can be found, otherwise clearly labeled synthetic degradations of PD scans (`corpus-tools/degrade_scan.py`).
