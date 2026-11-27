@@ -128,10 +128,25 @@ bundled libraries, tessdata, Kotlin libraries, and ML Kit's own notices in `play
      `play`). Current recommendation (docs/PDF_ENGINE_COMPARISON.md): PdfiumAndroid in both flavors, no MuPDF.
    * **DjVuLibre (GPL-2.0-or-later per libdjvu headers):** compatible with our GPL-3.0-or-later, but **`free` only**
      unless its authors grant the same kind of permission.
-   * **Other modules (not checked by Lens, must be checked by their owners):** e.g. Piper TTS (`piper1-gpl`, GPL-3.0) and
-     **espeak-ng (GPL-3.0-or-later)** (both licences from general knowledge, UNVERIFIED this session), which Piper, Kokoro and sherpa-onnx voice pipelines commonly use for
-     phonemisation; libmobi (LGPL-3.0, compatible if dynamically linked and replaceable, UNVERIFIED). If any GPL TTS
-     component is in the `play` APK together with ML Kit, the `play` flavor is not distributable as planned.
+   * **espeak-ng-derived pronunciation lexicon (GPL-3.0-or-later data): DECISION 2026-11-27, ships in BOTH flavors,
+     including `play`.** Owner decision, user's words (in Jojo's chat, verified by Lens): "I recommend using espeak if it
+     is the preferred pronunciation dictionary for both android and f Droid." Scope: only the derived lexicon *data*
+     file ships; the espeak-ng runtime (libespeak-ng) and `espeak-ng-data` do **not** ship in either flavor.
+     **Accepted risk: MEDIUM.** The §7 permission above cannot cover this lexicon, because it is third-party GPL
+     material whose copyright is held by the espeak-ng authors, not by us. Distributing `play` therefore relies on
+     the argument that the lexicon is separate data loaded at runtime (an "aggregate" / input data under GPLv3 §5
+     and the FSF FAQ on data vs. code), not code linked with ML Kit, so the GPL on the lexicon does not reach the
+     ML Kit-linked program. That argument is not settled and must not be treated as cleared. To keep it as strong as
+     possible: (a) ship the lexicon as a separate, unmodified-format data asset with its own GPL-3.0-or-later notice,
+     source and derivation script; (b) never compile it into code or a generated Kotlin/C table; (c) keep the
+     reader able to run without it (fallback pronunciation path); (d) offer its corresponding source alongside the
+     APK. If counsel rejects the separate-data argument, the fallback is a non-GPL lexicon (e.g. CMUdict-derived,
+     BSD-style) in `play`, with espeak in `free` only. **FLAG FOR COUNSEL.**
+   * **Other modules (not checked by Lens, must be checked by their owners):** Piper TTS (`piper1-gpl`, GPL-3.0) and
+     the espeak-ng *runtime* (GPL-3.0-or-later) (licences from general knowledge, UNVERIFIED this session) must not be
+     linked into the `play` APK; libmobi (LGPL-3.0, compatible if dynamically linked and replaceable, UNVERIFIED). Any
+     third-party GPL *code* linked into the `play` APK together with ML Kit still makes the `play` flavor not
+     distributable as planned; the lexicon above is the only GPL item accepted for `play`, and only as separate data.
    * Apache-2.0, MIT, BSD, MPL-2.0 libraries (Tesseract4Android, Tesseract, Leptonica, PDFium, PdfiumAndroid, ONNX
      Runtime, PP-OCR weights, Kotlin libraries) are fine in both flavors; they only need attribution.
 4. **Google's terms still apply on their own.** The permission handles *our* licence; ML Kit's terms (no reverse
