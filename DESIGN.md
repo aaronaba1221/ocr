@@ -24,7 +24,8 @@ shaped this design:
    GPL/AGPL code (MuPDF, Ghostscript, iText, DjVuLibre) can never be in `play` (it cannot be combined with
    proprietary ML Kit and our permission cannot cover it); at most `free`. Details: `LICENSES.md` sections 0, E, F.
    epublib's licence is unverified.
-4. **PDF engine:** PdfiumAndroid in both flavors; MuPDF evaluated and not adopted (`docs/PDF_ENGINE_COMPARISON.md`).
+4. **PDF engine:** PdfiumAndroid **2.0.3 stable** in both flavors (`docs/PDFIUM_VERSION_DECISION.md`); MuPDF evaluated and not adopted (`docs/PDF_ENGINE_COMPARISON.md`).
+5. **Contributors:** DCO, no CLA (`CONTRIBUTING.md`); the user is currently the sole copyright holder (as reported by Jojo, unverified).
 
 ---
 
@@ -134,7 +135,7 @@ Verdict per page, **NONE / JUNK / GOOD**:
 `PdfTextProbe` supplies the samples. Implementations (version gate is `PdfTextApi.availability`, JVM-tested; factory is `PdfTextProbeFactory`):
 * **API 35+:** `PdfRendererTextProbe` — `PdfRenderer.Page.getTextContents()` (API reference, 2026-11-27). Page width/height are in points (1/72").
 * **API 31–34 with S Extensions >= 13:** `PdfRendererPreVTextProbe` — same `getTextContents()` on `PdfRendererPreV`. S extensions start at API 31; **API 30 does not get this backport** (an earlier "API 30–34" note was wrong).
-* **Otherwise (API 26–30, or 31–34 without the extension):** `PdfiumTextProbe` — `io.legere:pdfiumandroid:3.0.4-alpha01` (Apache-2.0 POM, **ALPHA**, API names read from the AAR on 2026-11-27; on-device behaviour UNVERIFIED).
+* **Otherwise (API 26–30, or 31–34 without the extension):** `PdfiumTextProbe` — `io.legere:pdfiumandroid:2.0.3` (Apache-2.0 POM, stable, API names read from the AAR on 2026-11-27; on-device behaviour UNVERIFIED).
 * If the probe fails to open: `PdfTextLayerGate.ocrAll` (OCR every page). GOOD pages use the embedded text; NONE/JUNK pages are OCRed (`PdfTextLayerGate`).
 * `PdfPageImageContent` currently exposes only alt text, not bounds, so `imageCoverage` is left null (watermark heuristic does not fire).
 * Page *rendering* for OCR still uses `PdfRenderer` (bitmap) on every API level, at 300 DPI, capped by `maxLongSidePx`.
@@ -261,14 +262,14 @@ The p06-class splitter miss is why step 3 inspects `columnCount` after ML Kit: s
 * Unknown: accuracy, speed, memory, behaviour on 16 KB-page devices beyond the audit's ELF alignment check (arm64/x86_64 aligned at 0x4000), whether ML Kit's own block order is column-aware.
 
 ### 3.3 Tesseract4Android 4.9.0 (shipped default, mandatory on multi-column; the full path in `free`): `tesseract/` IMPLEMENTED
-Apache-2.0 wrapper (4.9.0, 2025-06-11, wraps Tesseract 5.5.1 + Leptonica 1.85.0; upstream Tesseract is at 5.5.5, 2026-11-26). **Vendored** as a local Maven repo `vendor/maven/cz/adaptech/tesseract4android/tesseract4android/4.9.0/` (AAR + POM), SHA-256 `bce5d6413a1a5ae3d7240033fbbc851ba3217d0a08d9769400e17a077f42cb2a` (from a one-time JitPack download), now a real `implementation` dependency in both flavors. `build.gradle.kts` checks the checksum at configuration time; `settings-snippet.gradle.kts` restricts the file repo to that group with `exclusiveContent` (UNVERIFIED in Gradle). F-Droid may require a source build instead (LICENSES.md §F).
+Apache-2.0 wrapper (4.9.0, 2025-06-11, wraps Tesseract 5.5.1 + Leptonica 1.85.0; upstream Tesseract is at 5.5.5, 2026-11-26). **Built from source** (decision 2026-11-27, F-Droid rejects prebuilt AARs and JitPack binaries) from the git submodule `third_party/Tesseract4Android` (tag 4.9.0, commit `15c534717b1cb58261b58d4e4c1200c7f81f668c`) by the Gradle module `:tesseract4android` (`native/tesseract4android`, NDK r27d, CMake 3.31.6, `-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`), one build for both flavors. The earlier vendored AAR and its SHA-256 check are gone. Verified: native build for all four ABIs through Gradle/AGP 9.5.3, 16 KB alignment on 64-bit ABIs; not verified: F-Droid's build server, a device run (LICENSES.md section F).
 * **Model:** English only. `tessdata_fast` `eng.traineddata` is bundled in `src/main/assets/tessdata/` (4,113,088 B, SHA-256 `7d4322bd…70b2`). `TessDataInstaller` copies it on first use to app storage via a `.part` file, verifies SHA-256, fsyncs, renames and writes a `.sha256` sidecar; mismatch -> `EngineFailure`, unknown language -> `ModelMissing`.
 * **Settings = benchmark:** OEM 1 (LSTM only), **PSM 3** (auto) for `AUTO` and `MULTI_COLUMN`; 6/7/11 for single block / line / sparse.
 * **Mapping (`TessResultMapper`):** `ResultIterator` at word level; block and line starts from `isAtBeginningOf`, boxes from `getBoundingRect` (scaled back from the downscaled bitmap), confidence 0..100 -> 0..1 (negative -> null); `readingOrderIndex` = Tesseract block order; `columnClass()` gives a MULTI hint when two blocks with >= 3 lines sit side by side, for `OcrPageRouter`.
 * **Threading:** one `TessBaseAPI` per single-thread worker (`tesseract-N`), `maxInstances` (default 1) via a semaphore; an instance never leaves its thread.
 * **Cancellation:** `suspendCancellableCoroutine`; on cancel the engine calls `stop()` on the running instance, discards the worker and recycles it on its own thread. Effect of `stop()` mid-recognition on a phone is UNVERIFIED.
 * **Native memory:** `clear()` and page/bitmap release after every page, `recycle()` on close/discard; OOM -> `OutOfMemory`; other native errors -> `EngineFailure` and the worker is discarded. `close()` is idempotent with lazy re-init.
-* **Tests:** the native layer is behind `TessBackend`/`TessSession`/`TessPage`; `FakeTess.kt` drives 14 JVM tests (`TesseractOcrEngineTest`). The real `Tess4AndroidBackend` is **compile-checked only** (kotlinc against the 4.9.0 `classes.jar`); never run on a device.
+* **Tests:** the native layer is behind `TessBackend`/`TessSession`/`TessPage`; `FakeTess.kt` drives 14 JVM tests (`TesseractOcrEngineTest`). The real `Tess4AndroidBackend` compiles against the source-built module (Gradle) and the 4.9.0 `classes.jar` (kotlinc); never run on a device.
 Benchmark: best column handling and lowest cost; 0.9-4.0 s/page on a Xeon single thread. **Phone timing is UNKNOWN; do not treat those seconds as Galaxy S22 estimates.** The official timing unit is a Samsung Galaxy S22 (section 3.6).
 
 ### 3.4 PP-OCRv5 via ONNX Runtime (fallback 2): `paddle/` STUB
@@ -298,9 +299,9 @@ soft-hyphen removal, NFC. Not yet included (to decide jointly): quote/dash norma
 the Kotlin tests and consumed by a Python test; **not yet generated** (open question 8).
 
 ## 5. Build
-`build.gradle.kts`, `gradle/libs.versions.toml`, `settings-snippet.gradle.kts`, `consumer-rules.pro`. **Never executed** (no Android SDK / AGP here). AGP 9.5.3 (newest non-prerelease on Google Maven), built-in Kotlin (do not apply `kotlin.android`),
+`build.gradle.kts`, `gradle/libs.versions.toml`, `settings-snippet.gradle.kts`, `consumer-rules.pro`. Verified in a throw-away Gradle root on the box (2026-11-27), **not** in the app's real root project. AGP 9.5.3 (newest non-prerelease on Google Maven), built-in Kotlin (do not apply `kotlin.android`),
 Kotlin plugin 2.4.21 for serialization. Flavor dimension `distribution`: `play` (ML Kit via `playImplementation`; optional scripts `playCompileOnly` unless selected in `gradle.properties` `ocr.mlkit.scripts=latin,devanagari`; `BuildConfig.MLKIT_VERSION`) and `free` (no Google SDKs). Source sets: `src/play`, `src/free`, `src/testPlay`, `src/testFree`, `src/androidTestPlay`.
-Free-flavor check: `scripts/check-free-classpath.sh` (source scan, jar scan, and a Gradle mode over `free*RuntimeClasspath`/`CompileClasspath`; the Gradle mode has **never run**: UNVERIFIED). JVM tests: `scripts/run-jvm-tests.sh both` (kotlinc + JUnit console, two passes).
+Free-flavor check: `scripts/check-free-classpath.sh` (source scan, jar scan, and a Gradle mode over `free*RuntimeClasspath`/`CompileClasspath` with a positive control on the play graph; **passed 2026-11-27 with AGP 9.5.3**). JVM tests: `scripts/run-jvm-tests.sh both` (kotlinc + JUnit console) and, with the SDK, `scripts/gradle-verify.sh` (real Gradle/AGP: native build, compile incl. androidTest, 97/98 unit tests, free check). Never run: inside the real app root project, on a device.
 
 ## 6. Known limits
 No vertical CJK; no tables (cells flatten into lines); verse is joined into paragraphs unless short-line heuristics trigger; no wrap-around figures; formulas are text noise; three or more columns are handled by the line-level resolver only (no image pre-split);

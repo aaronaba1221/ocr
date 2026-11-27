@@ -1,8 +1,8 @@
 # GPLv3 section 7 additional permission for Google ML Kit (`play` flavor)
 
 > **DRAFT, NEEDS LEGAL REVIEW AND ATTRIBUTION REVIEW.**
-> Written by Lens (the `:ocr` agent) on 2026-11-27 (America/New_York). Not legal advice. Not in force until every
-> copyright holder has agreed (see section 3) and a lawyer has reviewed it. Placeholders are in [brackets].
+> Written by Lens (the `:ocr` agent) on 2026-11-27 (America/New_York). Not legal advice. Not in force until the
+> copyright holder (currently the user alone, as reported by Jojo 2026-11-27; see section 3) publishes it and a lawyer has reviewed it. Placeholders are in [brackets].
 
 Decision this implements (user, relayed by the parent agent on 2026-11-27): the app is **GPL-3.0-or-later**, ships on
 **Google Play and F-Droid**, the `play` flavor keeps **Google ML Kit** under a GPLv3 section 7 additional permission,
@@ -108,20 +108,18 @@ bundled libraries, tessdata, Kotlin libraries, and ML Kit's own notices in `play
 
 ## 3. Caveats (must be resolved before this text is used)
 
-1. **Only copyright holders can grant it.** The FSF FAQ: "Only the copyright holders for the program can legally
+1. **Only copyright holders can grant it** (today: the user alone, see point 2). The FSF FAQ: "Only the copyright holders for the program can legally
    release their software under these terms ... you cannot authorize the exception for [other authors' GPL code]."
    Every person (or their employer) who has contributed copyrightable code must agree, **including past
    contributors**. Code from anyone who does not agree must be rewritten or removed from the `play` build.
-2. **Future contributions.** Add one of these to CONTRIBUTING.md (choose one; wording is a draft):
-   * *DCO + inbound=outbound with the exception (lighter):*
-     "By submitting a contribution you certify the Developer Certificate of Origin 1.1 (https://developercertificate.org/)
-     and agree that your contribution is licensed under GPL-3.0-or-later **together with the additional permission for
-     the Google ML Kit Libraries in LICENSE**. Add a `Signed-off-by:` line to each commit (`git commit -s`)."
-   * *CLA (heavier):* a contributor licence agreement granting the project the right to license contributions under
-     GPL-3.0-or-later with the ML Kit additional permission (and to adjust that permission). Needs a legal entity to
-     hold it; more friction for contributors.
-   The DCO route keeps the permission fixed; changing it later (e.g. adding another Google SDK) would again need every
-   contributor's consent.
+2. **Future contributions: DCO, not a CLA** (decision by Jojo, 2026-11-27). The final wording is in `CONTRIBUTING.md`
+   (DCO 1.1 text, `Signed-off-by:` on every commit, contributions licensed GPL-3.0-or-later **with** this additional
+   permission, `scripts/check-dco.sh`). The CLA option that was drafted earlier has been removed. A DCO does not give
+   anyone the right to *change* the exception later: adding another Google SDK would need the consent of every
+   contributor who has signed off since the first outside contribution.
+   **Current holder (record):** as reported by Jojo on 2026-11-27, the user is currently the sole copyright holder, so
+   the exception is theirs to grant; not independently verified. Legal review should also look at AI-assisted authorship
+   and any third-party files in the repository.
 3. **It cannot cover third-party GPL or AGPL code.** Any GPL/AGPL library written by others stays under its own terms,
    which forbid combining it with proprietary ML Kit. So no third-party GPL/AGPL code may be in the `play` flavor.
    Per-dependency check (details in LICENSES.md section E):
