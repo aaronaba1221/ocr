@@ -1,12 +1,15 @@
 // :ocr/src/main/kotlin/app/ebook/ocr/pdf/PdfRendererPreVTextProbe.kt
-// API 31-34 with S Extensions >= 13 only. Do not construct except behind the factory version check.
+// API 31-34 with S Extensions >= 13 only. Do not construct except behind the factory's lint-visible version check.
 
 package app.ebook.ocr.pdf
 
 import android.graphics.pdf.PdfRendererPreV
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.annotation.RequiresExtension
 import java.io.IOException
 
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = 13)
 class PdfRendererPreVTextProbe internal constructor(
     private val renderer: PdfRendererPreV,
     private val fd: ParcelFileDescriptor?,
@@ -21,9 +24,17 @@ class PdfRendererPreVTextProbe internal constructor(
         }
     }
 
-    override fun close() = closeQuietly(renderer, fd, closeFd)
+    override fun close() {
+        // Close PdfRendererPreV directly: an implicit cast to AutoCloseable is API 35 (lint NewApi).
+        try {
+            renderer.close()
+        } finally {
+            closeQuietly(null, fd, closeFd)
+        }
+    }
 
     companion object {
+        @RequiresExtension(extension = Build.VERSION_CODES.S, version = 13)
         fun open(fd: ParcelFileDescriptor, closeFd: Boolean): PdfRendererPreVTextProbe =
             try {
                 PdfRendererPreVTextProbe(PdfRendererPreV(fd), fd, closeFd)

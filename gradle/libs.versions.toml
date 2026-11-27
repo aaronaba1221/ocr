@@ -13,8 +13,10 @@ agp = "9.5.3"
 # Kotlin 2.4.21 = newest stable in https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/maven-metadata.xml, 2026-11-27 (2.5.0-RC2 exists, not used). AGP 9 has built-in Kotlin: do NOT apply org.jetbrains.kotlin.android.
 # The plain-JVM source set was compile-checked with kotlinc 2.4.21 (not through Gradle). Whether AGP 9.5.3's built-in Kotlin resolves to 2.4.21 is UNVERIFIED; if it pins another KGP, set kotlin = that version (the serialization plugin must equal the KGP in use).
 kotlin = "2.4.21"
-# placeholder, owned by :app. UNVERIFIED: the highest compileSdk that AGP 9.5.3 supports was not looked up. Replace with :app's value.
-compileSdk = "36"
+# Owned by :app when this catalog is merged. Standalone / gradle-verify default is 37: required by
+# io.legere:pdfiumandroid-core:2.0.3 (aar-metadata minCompileSdk=37, minCompileMinorSdk=0, read 2026-11-27).
+# The build file also accepts dotted values ("37.0", "37.2") and optional compileSdkMinor (the app uses minor 2).
+compileSdk = "37"
 # minSdk 26 is a PRODUCT decision (open question 2 in the report), not a technical floor: ML Kit bundled needs 23 (docs, audit 2026-11-27), PdfRenderer text APIs need API 35 / S-ext 13. UNVERIFIED as the app's choice.
 minSdk = "26"
 
@@ -72,6 +74,8 @@ ocr-mlkit-korean = { module = "com.google.mlkit:text-recognition-korean", versio
 
 # androidx.annotation 1.3.0: the version Tesseract4Android 4.9.0 itself uses (no kotlin-stdlib dependency). Apache-2.0.
 androidx-annotation-legacy = { module = "androidx.annotation:annotation", version = "1.3.0" }
+# 1.9.1 for :ocr only (RequiresApi + RequiresExtension). Apache-2.0 POM. Cached on the box 2026-11-27.
+androidx-annotation = { module = "androidx.annotation:annotation", version = "1.9.1" }
 ocr-onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 ocr-pdfiumandroid = { module = "io.legere:pdfiumandroid", version.ref = "pdfiumandroid" }
 

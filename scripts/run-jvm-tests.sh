@@ -12,7 +12,7 @@ export JAVA_HOME=$T/jdk PATH=$T/jdk/bin:$T/kotlinc/bin:$PATH
 PLUG=$T/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
 # PdfiumAndroid 2.0.3 classes.jar files (pdfium203/). PDFIUM_DIR=pdfium (3.0.4-alpha01 + geokt) proves the alpha still compiles too.
 PDFIUM_DIR="${PDFIUM_DIR:-pdfium203}"
-FULL_CP="$(cat /tmp/jars.txt):$T/cp/x_t4a/classes.jar:$(ls $T/cp/$PDFIUM_DIR/*.jar | tr '\n' ':')"
+FULL_CP="$(cat /tmp/jars.txt):$T/cp/x_t4a/classes.jar:$(ls $T/cp/$PDFIUM_DIR/*.jar | tr '\n' ':'):$T/cp/annotation-jvm-1.9.1.jar"
 FORBIDDEN='^(com/google/mlkit/|com/google/android/gms/|com/google/firebase/|com/google/android/play/|io/legere/)'
 FORBIDDEN_SO='(^|/)(lib)?pdfium[^/]*\.so$'
 FREE_CP=""

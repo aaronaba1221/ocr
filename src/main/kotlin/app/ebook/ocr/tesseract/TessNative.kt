@@ -13,6 +13,9 @@ import app.ebook.ocr.image.BitmapPrep
 import app.ebook.ocr.image.PreparedBitmap
 import com.googlecode.tesseract.android.ResultIterator
 import com.googlecode.tesseract.android.TessBaseAPI
+import com.googlecode.tesseract.android.TessBaseAPI.OcrEngineMode
+import com.googlecode.tesseract.android.TessBaseAPI.PageIteratorLevel
+import com.googlecode.tesseract.android.TessBaseAPI.PageSegMode
 
 /** A word as Tesseract's ResultIterator reports it, with its enclosing line/block (pixels of the PREPARED image). */
 data class TessWord(
@@ -106,8 +109,10 @@ internal class BitmapTessPage(val prepared: PreparedBitmap) : TessPage {
 internal class Tess4AndroidSession(private val api: TessBaseAPI) : TessSession {
     @Volatile private var recycled = false
 
-    override fun init(dataPath: String, language: String, oem: Int): Boolean = api.init(dataPath, language, oem)
-    override fun setPageSegMode(psm: Int) = api.setPageSegMode(psm)
+    override fun init(dataPath: String, language: String, oem: Int): Boolean =
+        api.init(dataPath, language, oemToApi(oem))
+
+    override fun setPageSegMode(psm: Int) = api.setPageSegMode(psmToApi(psm))
     override fun setVariable(name: String, value: String): Boolean = api.setVariable(name, value)
 
     override fun setImage(page: TessPage) {
@@ -127,22 +132,51 @@ internal class Tess4AndroidSession(private val api: TessBaseAPI) : TessSession {
             var lineBox = OcrRect(0, 0, 0, 0)
             var lineConf = -1f
             do {
-                if (it.isAtBeginningOf(TessConst.RIL_BLOCK) || block < 0) {
+                if (it.isAtBeginningOf(PageIteratorLevel.RIL_BLOCK) || block < 0) {
                     block++
-                    blockBox = rectOf(it.getBoundingRect(TessConst.RIL_BLOCK))
+                    blockBox = rectOf(it.getBoundingRect(PageIteratorLevel.RIL_BLOCK))
                 }
-                if (it.isAtBeginningOf(TessConst.RIL_TEXTLINE) || line < 0) {
+                if (it.isAtBeginningOf(PageIteratorLevel.RIL_TEXTLINE) || line < 0) {
                     line++
-                    lineBox = rectOf(it.getBoundingRect(TessConst.RIL_TEXTLINE))
-                    lineConf = it.confidence(TessConst.RIL_TEXTLINE)
+                    lineBox = rectOf(it.getBoundingRect(PageIteratorLevel.RIL_TEXTLINE))
+                    lineConf = it.confidence(PageIteratorLevel.RIL_TEXTLINE)
                 }
-                val text = it.getUTF8Text(TessConst.RIL_WORD) ?: continue
-                out += TessWord(text, it.confidence(TessConst.RIL_WORD), rectOf(it.getBoundingRect(TessConst.RIL_WORD)), block, blockBox, line, lineBox, lineConf)
-            } while (it.next(TessConst.RIL_WORD))
+                val text = it.getUTF8Text(PageIteratorLevel.RIL_WORD) ?: continue
+                out += TessWord(text, it.confidence(PageIteratorLevel.RIL_WORD), rectOf(it.getBoundingRect(PageIteratorLevel.RIL_WORD)), block, blockBox, line, lineBox, lineConf)
+            } while (it.next(PageIteratorLevel.RIL_WORD))
         } finally {
             it.delete()
         }
         return out
+    }
+
+
+    @OcrEngineMode
+    private fun oemToApi(oem: Int): Int = when (oem) {
+        TessBaseAPI.OEM_TESSERACT_ONLY -> TessBaseAPI.OEM_TESSERACT_ONLY
+        TessBaseAPI.OEM_LSTM_ONLY -> TessBaseAPI.OEM_LSTM_ONLY
+        TessBaseAPI.OEM_TESSERACT_LSTM_COMBINED -> TessBaseAPI.OEM_TESSERACT_LSTM_COMBINED
+        TessBaseAPI.OEM_DEFAULT -> TessBaseAPI.OEM_DEFAULT
+        else -> error("unsupported Tesseract OEM $oem")
+    }
+
+    @PageSegMode.Mode
+    private fun psmToApi(psm: Int): Int = when (psm) {
+        PageSegMode.PSM_OSD_ONLY -> PageSegMode.PSM_OSD_ONLY
+        PageSegMode.PSM_AUTO_OSD -> PageSegMode.PSM_AUTO_OSD
+        PageSegMode.PSM_AUTO_ONLY -> PageSegMode.PSM_AUTO_ONLY
+        PageSegMode.PSM_AUTO -> PageSegMode.PSM_AUTO
+        PageSegMode.PSM_SINGLE_COLUMN -> PageSegMode.PSM_SINGLE_COLUMN
+        PageSegMode.PSM_SINGLE_BLOCK_VERT_TEXT -> PageSegMode.PSM_SINGLE_BLOCK_VERT_TEXT
+        PageSegMode.PSM_SINGLE_BLOCK -> PageSegMode.PSM_SINGLE_BLOCK
+        PageSegMode.PSM_SINGLE_LINE -> PageSegMode.PSM_SINGLE_LINE
+        PageSegMode.PSM_SINGLE_WORD -> PageSegMode.PSM_SINGLE_WORD
+        PageSegMode.PSM_CIRCLE_WORD -> PageSegMode.PSM_CIRCLE_WORD
+        PageSegMode.PSM_SINGLE_CHAR -> PageSegMode.PSM_SINGLE_CHAR
+        PageSegMode.PSM_SPARSE_TEXT -> PageSegMode.PSM_SPARSE_TEXT
+        PageSegMode.PSM_SPARSE_TEXT_OSD -> PageSegMode.PSM_SPARSE_TEXT_OSD
+        PageSegMode.PSM_RAW_LINE -> PageSegMode.PSM_RAW_LINE
+        else -> error("unsupported Tesseract PSM $psm")
     }
 
     /** PageIterator.getBoundingRect returns android.graphics.Rect (javap); ofCorners tolerates inverted boxes. */

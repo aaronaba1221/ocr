@@ -32,9 +32,34 @@ private val selectedScripts: Set<String> = (providers.gradleProperty("ocr.mlkit.
 private val unknownScripts = selectedScripts - knownScripts.toSet()
 check(unknownScripts.isEmpty()) { "ocr.mlkit.scripts has unknown entries $unknownScripts; known: $knownScripts" }
 
+// compileSdk: accept "37", "37.0", "37.2" and optional catalog compileSdkMinor (the app uses 37 + minor 2).
+// PdfiumAndroid 2.0.3 aar-metadata: minCompileSdk=37, minCompileMinorSdk=0 (read 2026-11-27). Keep in sync in
+// :ocr and :tesseract4android (an applied script cannot see the AGP DSL on its classpath).
+fun Project.applyOcrCompileSdkTo(android: com.android.build.api.dsl.LibraryExtension) {
+    val catalog = extensions.getByType<org.gradle.api.artifacts.VersionCatalogsExtension>().named("libs")
+    val raw = catalog.findVersion("compileSdk").orElseThrow { error("libs.versions.compileSdk is missing") }.requiredVersion.trim()
+    val stripped = raw.removePrefix("android-")
+    val parts = stripped.split('.')
+    val major = parts[0].toIntOrNull() ?: error("compileSdk '$raw' is not a valid API level (want 37, 37.0, 37.2, ...)")
+    val minorFromRaw = parts.getOrNull(1)?.toIntOrNull()
+    val minorFromCatalog = catalog.findVersion("compileSdkMinor").orElse(null)?.requiredVersion?.trim()?.toIntOrNull()
+    val minor = minorFromRaw ?: minorFromCatalog
+    val pdfiumMin = 37
+    check(major >= pdfiumMin) {
+        "compileSdk $raw (major $major) is below PdfiumAndroid 2.0.3's minimum compileSdk $pdfiumMin. Raise compileSdk."
+    }
+    android.apply {
+        if (minor != null) {
+            compileSdk { version = release(major) { minorApiLevel = minor } }
+        } else {
+            compileSdk { version = release(major) }
+        }
+    }
+}
+
 android {
     namespace = "app.ebook.ocr"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    applyOcrCompileSdkTo(this)
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
@@ -86,6 +111,9 @@ kotlin {
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
+    // RequiresApi / RequiresExtension for the PDF text-API lint gate. 1.9.1 is already in the box Gradle cache;
+    // Apache-2.0. Not used by :tesseract4android (that module stays on upstream's 1.3.0).
+    implementation(libs.androidx.annotation)
 
     // --- ML Kit Text Recognition v2, BUNDLED ONLY, PLAY FLAVOR ONLY ------------------------------------------------------------
     // Proprietary SDK (ML Kit APIs Terms of Service), linked under the GPLv3 section 7 additional permission (DRAFT).

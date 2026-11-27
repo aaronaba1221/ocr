@@ -1,12 +1,17 @@
 // :ocr/src/main/kotlin/app/ebook/ocr/pdf/PdfRendererTextProbe.kt
-// API 35+ only. Do not construct except behind PdfTextProbeFactory's version check.
+// API 35+ only. Do not construct except behind PdfTextProbeFactory's lint-visible version check.
 
 package app.ebook.ocr.pdf
 
 import android.graphics.pdf.PdfRenderer
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.annotation.RequiresApi
+import androidx.annotation.RequiresExtension
 import java.io.IOException
 
+@RequiresApi(35)
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = 13)
 class PdfRendererTextProbe internal constructor(
     private val renderer: PdfRenderer,
     private val fd: ParcelFileDescriptor?,
@@ -25,6 +30,8 @@ class PdfRendererTextProbe internal constructor(
     override fun close() = closeQuietly(renderer, fd, closeFd)
 
     companion object {
+        @RequiresApi(35)
+        @RequiresExtension(extension = Build.VERSION_CODES.S, version = 13)
         fun open(fd: ParcelFileDescriptor, closeFd: Boolean): PdfRendererTextProbe =
             try {
                 PdfRendererTextProbe(PdfRenderer(fd), fd, closeFd)
