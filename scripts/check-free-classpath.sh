@@ -6,7 +6,7 @@
 #   scripts/check-free-classpath.sh --jars a.jar:b  # source scan + jar-entry scan of an explicit classpath (box mode)
 #
 # Exit 0 = clean, 1 = violation found, 2 = Gradle graph could NOT be checked (reported as UNVERIFIED).
-# Status 2026-11-27: the Gradle step has never run (no Android SDK on the build box) -> UNVERIFIED.
+# Status: see README (the Gradle step is run with GRADLE_CMD/GRADLE_PROJECT_DIR against a scratch root that includes :ocr).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 FORBIDDEN_MODULES='com\.google\.mlkit|com\.google\.android\.gms|com\.google\.firebase|com\.google\.android\.play'
@@ -34,8 +34,15 @@ if [[ "${1:-}" == "--jars" ]]; then
 fi
 
 echo "== 2. resolved Gradle graph (freeDebug/freeRelease runtime + compile classpaths)"
-GRADLEW=../gradlew; [[ -x ./gradlew ]] && GRADLEW=./gradlew
-if [[ ! -x "$GRADLEW" ]]; then echo "UNVERIFIED: no gradlew found; graph not checked"; exit $(( fail ? 1 : 2 )); fi
+# GRADLE_CMD: gradle executable (default ./gradlew or ../gradlew). GRADLE_PROJECT_DIR: the Gradle root that includes :ocr
+# (default: the parent of this module, i.e. the app root). Also needs ANDROID_HOME / local.properties.
+GRADLEW="${GRADLE_CMD:-}"
+if [[ -z "$GRADLEW" ]]; then GRADLEW=../gradlew; [[ -x ./gradlew ]] && GRADLEW=./gradlew; GRADLEW="$(cd "$(dirname "$GRADLEW")" && pwd)/$(basename "$GRADLEW")"; fi
+if ! command -v "$GRADLEW" >/dev/null 2>&1 && [[ ! -x "$GRADLEW" ]]; then echo "UNVERIFIED: no gradle found; graph not checked"; exit $(( fail ? 1 : 2 )); fi
+cd "${GRADLE_PROJECT_DIR:-..}"
+# Positive control: the play graph MUST contain ML Kit, otherwise this check could not detect anything.
+ctl=$("$GRADLEW" -q :ocr:dependencies --configuration playDebugRuntimeClasspath 2>&1) || { echo "UNVERIFIED: gradle failed for the play control"; echo "$ctl" | tail -5; exit $(( fail ? 1 : 2 )); }
+if echo "$ctl" | grep -Eq "com\.google\.mlkit"; then echo "ok  control: playDebugRuntimeClasspath contains ML Kit (check is sensitive)"; else echo "UNVERIFIED: control failed, ML Kit not in play graph; the free result would be meaningless"; exit 2; fi
 for cfg in freeDebugRuntimeClasspath freeReleaseRuntimeClasspath freeDebugCompileClasspath freeReleaseCompileClasspath freeDebugUnitTestRuntimeClasspath; do
   out=$("$GRADLEW" -q :ocr:dependencies --configuration "$cfg" 2>&1) || { echo "UNVERIFIED: gradle failed for $cfg"; echo "$out" | tail -5; exit $(( fail ? 1 : 2 )); }
   if echo "$out" | grep -Eq "$FORBIDDEN_MODULES"; then echo "FAIL: $cfg"; echo "$out" | grep -E "$FORBIDDEN_MODULES"; fail=1; else echo "ok  $cfg"; fi

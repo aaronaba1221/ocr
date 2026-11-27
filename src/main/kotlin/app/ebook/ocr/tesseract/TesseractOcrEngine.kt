@@ -1,8 +1,8 @@
 // :ocr/src/main/kotlin/app/ebook/ocr/tesseract/TesseractOcrEngine.kt
 //
 // Tesseract4Android engine (both flavors; the FULL OCR path in the `free` flavor, the default engine of record in `play`).
-// Library: vendored Tesseract4Android 4.9.0 AAR (Apache-2.0; Tesseract 5.5.1 + Leptonica 1.85.0), SHA-256 pinned in
-// build.gradle.kts. Model: tessdata_fast eng (Apache-2.0), bundled as an asset and installed on first use (TessData.kt).
+// Library: Tesseract4Android 4.9.0 built FROM SOURCE (git submodule third_party/Tesseract4Android, module :tesseract4android; Apache-2.0; Tesseract 5.5.1 + Leptonica 1.85.0), pinned by the submodule commit; see
+// native/tesseract4android/build.gradle.kts. Model: tessdata_fast eng (Apache-2.0), bundled as an asset and installed on first use (TessData.kt).
 //
 // Settings = the benchmark that chose this engine (/workspace/ocr-bench/REPORT.md): OEM 1 (LSTM only), PSM 3 (automatic
 // page segmentation, no OSD), single thread, tessdata_fast. Lenient CER there: 3.3 % over 12 pages on a desktop Xeon;

@@ -2,7 +2,7 @@
 //
 // Seam between TesseractOcrEngine and the native Tesseract4Android API, so the JVM tests can replace the native layer
 // with a fake (FakeTessBackend in src/test). The real implementation ([Tess4AndroidBackend]) is a thin adapter over
-// com.googlecode.tesseract.android.TessBaseAPI / ResultIterator; API surface verified with javap on the vendored
+// com.googlecode.tesseract.android.TessBaseAPI / ResultIterator; API surface verified with javap on the (originally vendored, now source-built; public API identical) 
 // Tesseract4Android 4.9.0 classes.jar (2026-11-27). The adapter itself is compile-checked only (no device run yet).
 
 package app.ebook.ocr.tesseract
