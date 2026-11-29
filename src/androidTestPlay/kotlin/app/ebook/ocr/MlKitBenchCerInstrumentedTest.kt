@@ -32,17 +32,36 @@ class MlKitBenchCerInstrumentedTest {
         val pages = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("ocr.pages")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: SINGLE_COLUMN_PAGES
         for (id in pages) {
             // Latin-script model: no per-language hint needed; the same request for every page (p09-p11 are French/Latin/Italian).
-            val r = withTimeout(20 * 60_000L) { engine.recognize(OcrImage.FileImage(DeviceTestAssets.pageFile(id))) }
+            val timed = DeviceRunReporter.withMemoryTiming {
+                withTimeout(20 * 60_000L) { engine.recognize(OcrImage.FileImage(DeviceTestAssets.pageFile(id))) }
+            }
+            val r = timed.result
             val cer = lenientCer(DeviceTestAssets.gt(id), r.text)
             cers += cer
-            DeviceTestAssets.log(
-                "CER mlkit-v2-emulator page=$id cer_len=${"%.4f".format(cer)} tess_fast_desktop=${"%.4f".format(DESKTOP_TESS_FAST_CER_LEN.getValue(id))} " +
-                    "blocks=${r.blocks.size} img=${r.imageWidth}x${r.imageHeight} v=${r.engineVersion} mean_conf=${r.meanConfidence()}",
+            DeviceRunReporter.log(
+                "CER",
+                "engine" to "mlkit",
+                "flavor" to "play",
+                "page" to id,
+                "cer_len" to "%.4f".format(cer),
+                "tess_fast_desktop" to "%.4f".format(DESKTOP_TESS_FAST_CER_LEN.getValue(id)),
+                "blocks" to r.blocks.size,
+                "img" to "${r.imageWidth}x${r.imageHeight}",
+                "v" to r.engineVersion,
+                "mean_conf" to r.meanConfidence(),
+                *timed.pairs(),
             )
             assertTrue("$id: no text", r.text.isNotBlank())
         }
         val mean = cers.average()
         val tess = pages.map { DESKTOP_TESS_FAST_CER_LEN.getValue(it) }.average()
-        DeviceTestAssets.log("CER_MEAN mlkit-v2-emulator n=${cers.size} mean_cer_len=${"%.4f".format(mean)} tess_fast_desktop_mean=${"%.4f".format(tess)}")
+        DeviceRunReporter.log(
+            "CER_MEAN",
+            "engine" to "mlkit",
+            "flavor" to "play",
+            "n" to cers.size,
+            "mean_cer_len" to "%.4f".format(mean),
+            "tess_fast_desktop_mean" to "%.4f".format(tess),
+        )
     }
 }

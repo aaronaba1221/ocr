@@ -63,7 +63,16 @@ class PdfiumTextInstrumentedTest {
                 val raw = doc.openPage(i)!!.use { p -> p.openTextPage().use { tp -> tp.textPageGetText(0, tp.textPageCountChars()) ?: "" } }
                 val cleaned = PdfiumText.clean(raw)
                 val markers = count(raw, fffe)
-                DeviceTestAssets.log("PDFIUM page=$i raw_chars=${raw.length} fffe_raw=$markers fffe_desktop=${count(desktop[i], fffe)} soft_hyphen_after_clean=${count(cleaned, softHyphen)}")
+                DeviceRunReporter.log(
+                    "PDFIUM_FFFE",
+                    "flavor" to "play",
+                    "page" to i,
+                    "raw_chars" to raw.length,
+                    "fffe_raw" to markers,
+                    "fffe_desktop" to count(desktop[i], fffe),
+                    "soft_hyphen_after_clean" to count(cleaned, softHyphen),
+                    "fffe_after_clean" to count(cleaned, fffe),
+                )
                 assertTrue("page $i: PdfiumAndroid produced no U+FFFE (assumption of PdfiumText.clean)", markers > 0)
                 assertEquals("page $i: same PDFium marker count as desktop pypdfium2", count(desktop[i], fffe), markers)
                 assertEquals("clean() leaves U+FFFE", 0, count(cleaned, fffe))
@@ -83,7 +92,17 @@ class PdfiumTextInstrumentedTest {
                 val s = probe.sample(i)
                 val want = PdfiumText.clean(desktop[i])
                 val cer = DeviceTestAssets.lenientCer(want, s.text)
-                DeviceTestAssets.log("PDFIUM_PROBE page=$i chars=${s.text.length} w=${s.widthPt} h=${s.heightPt} cer_vs_desktop_pdfium=${"%.5f".format(cer)} fffe=${count(s.text, fffe)} softhyphen=${count(s.text, softHyphen)}")
+                DeviceRunReporter.log(
+                    "PDFIUM_PROBE",
+                    "flavor" to "play",
+                    "page" to i,
+                    "chars" to s.text.length,
+                    "w_pt" to s.widthPt,
+                    "h_pt" to s.heightPt,
+                    "cer_vs_desktop_pdfium" to "%.5f".format(cer),
+                    "fffe" to count(s.text, fffe),
+                    "softhyphen" to count(s.text, softHyphen),
+                )
                 assertFalse("U+FFFE leaked through the probe", s.text.contains(fffe))
                 assertTrue(s.text.contains(softHyphen))
                 assertTrue("page size ${s.widthPt} x ${s.heightPt}", s.widthPt > 100f && s.heightPt > 100f)

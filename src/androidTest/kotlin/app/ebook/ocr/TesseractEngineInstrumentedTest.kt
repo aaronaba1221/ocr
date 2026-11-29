@@ -169,16 +169,36 @@ class TesseractEngineInstrumentedTest {
         val failures = mutableListOf<String>()
         for (id in cerPages) {
             val lang = DeviceTestAssets.DESKTOP_TESS_LANG[id] ?: "eng"
-            val r = ocr(e, id, lang, null)
+            val timed = DeviceRunReporter.withMemoryTiming { ocr(e, id, lang, null) }
+            val r = timed.result
             val cer = lenientCer(DeviceTestAssets.gt(id), r.text)
             cers += cer
             val desk = DESKTOP_TESS_FAST_CER_LEN.getValue(id)
-            DeviceTestAssets.log("CER tesseract4android-device lang=$lang page=$id cer_len=${"%.4f".format(cer)} desktop=${"%.4f".format(desk)} blocks=${r.blocks.size} img=${r.imageWidth}x${r.imageHeight} v=${r.engineVersion}")
+            DeviceRunReporter.log(
+                "CER",
+                "engine" to "tesseract",
+                "flavor" to BuildConfig.DISTRIBUTION,
+                "lang" to lang,
+                "page" to id,
+                "cer_len" to "%.4f".format(cer),
+                "desktop" to "%.4f".format(desk),
+                "blocks" to r.blocks.size,
+                "img" to "${r.imageWidth}x${r.imageHeight}",
+                "v" to r.engineVersion,
+                *timed.pairs(),
+            )
             if (cer > desk + 0.01) failures += "$id cer=$cer desktop=$desk"
             assertTrue("$id: no text", r.text.isNotBlank())
         }
         val mean = cers.average()
-        DeviceTestAssets.log("CER_MEAN tesseract4android-device(bench languages) n=${cers.size} mean_cer_len=${"%.4f".format(mean)} desktop_mean=${"%.4f".format(cerPages.map { DESKTOP_TESS_FAST_CER_LEN.getValue(it) }.average())}")
+        DeviceRunReporter.log(
+            "CER_MEAN",
+            "engine" to "tesseract",
+            "flavor" to BuildConfig.DISTRIBUTION,
+            "n" to cers.size,
+            "mean_cer_len" to "%.4f".format(mean),
+            "desktop_mean" to "%.4f".format(cerPages.map { DESKTOP_TESS_FAST_CER_LEN.getValue(it) }.average()),
+        )
         assertTrue("pages above desktop+1pt: $failures", failures.isEmpty())
     }
 
@@ -315,7 +335,14 @@ class TesseractEngineInstrumentedTest {
         val spy = SpyBackend()
         val e = newEngine(spy, maxInstances = 1)
         val results = (1..2).map { async(Dispatchers.Default) { ocr(e, "p08") } }.awaitAll()
-        DeviceTestAssets.log("CONCURRENCY maxInstances=1 callers=2 peak_parallel_native=${spy.peakRecognitions.get()} sessions=${spy.created.get()}")
+        DeviceRunReporter.log(
+            "MAX_INSTANCES",
+            "maxInstances" to 1,
+            "callers" to 2,
+            "peak_parallel_native" to spy.peakRecognitions.get(),
+            "sessions" to spy.created.get(),
+            "flavor" to BuildConfig.DISTRIBUTION,
+        )
         assertEquals(1, spy.peakRecognitions.get())
         assertEquals(1, spy.created.get())
         assertEquals(1, e.liveInstances)
@@ -331,7 +358,15 @@ class TesseractEngineInstrumentedTest {
         val sampler = Thread { try { while (true) { maxLive = maxOf(maxLive, e.liveInstances); Thread.sleep(20) } } catch (_: InterruptedException) {} }.apply { isDaemon = true; start() }
         val results = (1..2).map { async(Dispatchers.Default) { ocr(e, "p08") } }.awaitAll()
         sampler.interrupt()
-        DeviceTestAssets.log("CONCURRENCY maxInstances=2 callers=2 peak_parallel_native=${spy.peakRecognitions.get()} max_live_instances=$maxLive sessions=${spy.created.get()}")
+        DeviceRunReporter.log(
+            "MAX_INSTANCES",
+            "maxInstances" to 2,
+            "callers" to 2,
+            "peak_parallel_native" to spy.peakRecognitions.get(),
+            "max_live_instances" to maxLive,
+            "sessions" to spy.created.get(),
+            "flavor" to BuildConfig.DISTRIBUTION,
+        )
         assertTrue("peak ${spy.peakRecognitions.get()} > 2", spy.peakRecognitions.get() <= 2)
         assertEquals("two native recognitions should overlap on a multi-core device", 2, spy.peakRecognitions.get())
         assertTrue(maxLive <= 2)

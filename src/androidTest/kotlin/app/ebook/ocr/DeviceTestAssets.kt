@@ -2,19 +2,19 @@
 // Those assets are not in git: scripts/prepare-device-assets.sh stages them, scripts/run-device-tests.sh adds them to the test APK.
 // Tests that need them call require...() which SKIPS (Assume) when they are absent, so a plain connectedAndroidTest still works.
 //
-// Results are written to logcat (tag OCRLENS) and to <filesDir>/ocr-results.log so a run can be audited afterwards.
-// Emulator runs are FUNCTIONAL evidence only: no timing claims, no Samsung Galaxy S22 claims.
+// Results are written to logcat (tag OcrDeviceRun, KEY=VALUE) and to a JSON file in the
+// target app's external files dir (DeviceRunReporter). A text audit log is also kept.
+// Emulator runs are FUNCTIONAL evidence only; this package is meant for a real S22 device run.
 package app.ebook.ocr
 
 import android.content.Context
-import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import app.ebook.ocr.eval.OcrMetrics
 import org.junit.Assume.assumeTrue
 import java.io.File
 
 object DeviceTestAssets {
-    const val TAG = "OCRLENS"
+    const val TAG = DeviceRunReporter.TAG
 
     /** The test APK's own assets (androidTest source set + OCR_TEST_ASSETS directory (scripts/device-assets-init.gradle)). */
     val assetContext: Context get() = InstrumentationRegistry.getInstrumentation().context
@@ -58,7 +58,6 @@ object DeviceTestAssets {
 
     @Synchronized
     fun log(line: String) {
-        Log.i(TAG, line)
-        runCatching { File(targetContext.filesDir, "ocr-results.log").appendText(line + "\n") }
+        DeviceRunReporter.log("LOG", "line" to line)
     }
 }
