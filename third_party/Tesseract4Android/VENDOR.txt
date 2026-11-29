@@ -1,0 +1,18 @@
+Vendored Tesseract4Android sources for :ocr
+==========================================
+
+Upstream:  https://github.com/adaptech-cz/Tesseract4Android.git
+Tag:       4.9.0
+Commit:    15c534717b1cb58261b58d4e4c1200c7f81f668c
+Pruned:    Leptonica OSS-Fuzz seed-corpus ZIP files (fdroid scanner: "ZIP file archive")
+Tree SHA-256 (all files except this VENDOR.txt): 82235132041798a4925fcfb1ce41f7716b481379535acdc2b3521b172490b3b7
+
+This directory is a copy of the upstream tree at the commit above, with only
+the following files removed. Licence notices (Apache-2.0 wrapper, Tesseract
+LICENSE, leptonica-license.txt, libjpeg README, libpng LICENSE, etc.) are
+kept intact. Recreate with: scripts/vendor-tesseract4android.sh
+
+Removed files and their SHA-256 as found at 15c534717b1cb58261b58d4e4c1200c7f81f668c:
+196ddc507d745f09429e10eb5431925b936248de085e9c7cc067b3a15d963612  tesseract4android/src/main/cpp/leptonica/src/prog/fuzzing/barcode_fuzzer_seed_corpus.zip
+b70de588da3ccc0302d46173608b17a1477d40412215b72fc8c3e0bcf278fbf6  tesseract4android/src/main/cpp/leptonica/src/prog/fuzzing/general_corpus.zip
+23c305a9488676608db1cd3906191db172c1fd0c554a0e5ebafec74aadef0530  tesseract4android/src/main/cpp/leptonica/src/prog/fuzzing/pixa_recog_fuzzer_seed_corpus.zip

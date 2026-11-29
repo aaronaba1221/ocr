@@ -2,7 +2,7 @@
 # Real Gradle/AGP verification of :ocr and :tesseract4android WITHOUT the app repo: generates a throw-away Gradle root in
 # /tmp/gverify that includes only these two modules, then (1) builds the Tesseract4Android AAR from the submodule with the
 # NDK, (2) compiles both :ocr flavors incl. androidTest sources, (3) runs both flavors' JVM unit tests, (4) runs the free-classpath check.
-# Needs: git submodule initialised, Gradle >= 9.9 on PATH or GRADLE_CMD, ANDROID_SDK_ROOT with platform android-37
+# Needs: third_party/Tesseract4Android vendored (scripts/vendor-tesseract4android.sh), Gradle >= 9.9 on PATH or GRADLE_CMD, ANDROID_SDK_ROOT with platform android-37
 # (PdfiumAndroid 2.0.3 minCompileSdk), NDK 27.3.13750724 and CMake 3.31.6 (override with -Pocr.ndk.version /
 # -Pocr.cmake.version via GRADLE_ARGS).
 # Memory: defaults to -Xmx1536m, --max-workers=2, --no-parallel (shared 16 GB box). Override with GRADLE_JVMARGS /

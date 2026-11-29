@@ -35,7 +35,7 @@ mlkitTextRecognitionPlayServices = "19.0.2"
 mlkitTextRecognitionPlayServicesScripts = "16.0.2"
 
 # --- fallback engines ------------------------------------------------------------------------------------------------
-# Built FROM SOURCE from the git submodule third_party/Tesseract4Android (tag 4.9.0 = commit 15c534717b1cb58261b58d4e4c1200c7f81f668c), module native/tesseract4android. No binary artifact is consumed (F-Droid). Version here = the upstream tag; checked against the tag via GitHub API 2026-11-27.
+# Built FROM SOURCE from the vendored, pruned third_party/Tesseract4Android (tag 4.9.0 = commit 15c534717b1cb58261b58d4e4c1200c7f81f668c), module native/tesseract4android. Recreate with scripts/vendor-tesseract4android.sh. No binary artifact is consumed (F-Droid). Version here = the upstream tag; checked against the tag via GitHub API 2026-11-27.
 tesseract4android = "4.9.0"
 # checked against https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/maven-metadata.xml (release 1.32.0, lastUpdated 2026-11-13), 2026-11-27. Not wired into :ocr yet (Paddle engine is a stub).
 onnxruntime = "1.32.0"

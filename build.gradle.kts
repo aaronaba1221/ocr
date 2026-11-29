@@ -128,7 +128,7 @@ dependencies {
     script("korean", libs.ocr.mlkit.korean)
 
     // --- Tesseract4Android (Apache-2.0), BUILT FROM SOURCE, both flavors (engine of record; the full path in `free`) ----------
-    // Project :tesseract4android (native/tesseract4android) compiles the git submodule third_party/Tesseract4Android (tag 4.9.0)
+    // Project :tesseract4android (native/tesseract4android) compiles the vendored third_party/Tesseract4Android (tag 4.9.0)
     // with the NDK/CMake. No prebuilt AAR (F-Droid). See that module's build file and LICENSES.md section F.
     implementation(project(":tesseract4android"))
 

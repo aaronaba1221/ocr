@@ -1,0 +1,20 @@
+:ocr — ebook OCR module
+
+This project is licensed under the GNU General Public License, version 3
+or (at your option) any later version.
+
+The verbatim GPL-3.0 text is in LICENSE. It was fetched from
+https://www.gnu.org/licenses/gpl-3.0.txt on 2026-11-29 (America/New_York).
+SHA-256 of that file (and of LICENSE):
+
+    3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
+
+The play flavor is additionally distributed under the GPLv3 section 7
+additional permission for Google ML Kit. That permission, and the
+conditions that go with it, are in docs/GPL_EXCEPTION.md. The free
+flavor does not use ML Kit and does not rely on that permission.
+
+Third-party licence notices (Tesseract, Leptonica, libjpeg, libpng,
+and in the play flavor PDFium / ML Kit) are recorded in LICENSES.md
+and must also appear in the in-app notices screen (LICENSES.md §G,
+still to do).

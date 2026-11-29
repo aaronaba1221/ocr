@@ -2,7 +2,7 @@
 
 OCR and document-text pipeline for the ebook reader with cloned-voice read-aloud. Start with `DESIGN.md`. Date of checks: 2026-11-27.
 
-**Licence:** GPL-3.0-or-later (working assumption), two flavors: `play` (Google Play, ML Kit under a GPLv3 section 7 permission, finalized 2026-11-29) and `free` (F-Droid, no Google SDKs). See `LICENSES.md` and `docs/GPL_EXCEPTION.md`.
+**Licence:** GPL-3.0-or-later (working assumption), two flavors: `play` (Google Play, ML Kit under a GPLv3 section 7 permission, finalized 2026-11-29) and `free` (F-Droid, no Google SDKs). See `LICENSE` (verbatim GPL-3.0), `NOTICE`, `LICENSES.md` and `docs/GPL_EXCEPTION.md`.
 
 ## Shipped defaults
 * **Engine policy:** `play`: `OcrEnginePolicy.SHIPPED`/`PLAY` = `EVIDENCE_ORDER` (Tesseract, ML Kit, PP-OCR). `free`: `OcrEnginePolicy.FREE` (Tesseract, PP-OCR; no ML Kit fast path; Tesseract is the full path). See `DESIGN.md` §3.1, `OcrPageRouter`, `FlavorEngineGuard`.
@@ -16,11 +16,12 @@ OCR and document-text pipeline for the ebook reader with cloned-voice read-aloud
 |---|---|
 | `DESIGN.md` | data model, text map and locator mapping, pipeline (import, text-layer detection, preprocessing, layout, cache/WorkManager, EPUB and PDF export), engines, evidence, limits |
 | `CORPUS.md` | corpus plan, categories, storage, metrics, provisional thresholds, harness outline |
+| `LICENSE`, `NOTICE` | verbatim GPL-3.0 (fetched from gnu.org, SHA-256 in `NOTICE`) and a short project notice pointing at `docs/GPL_EXCEPTION.md` |
 | `LICENSES.md` | licence ledger per flavor, GPL/AGPL re-evaluation, F-Droid rules |
 | `docs/PDF_ENGINE_COMPARISON.md` | MuPDF vs PdfiumAndroid study + desktop proxy benchmark (`/workspace/pdf-bench`) |
 | `docs/GPL_EXCEPTION.md` | GPLv3 §7 permission for ML Kit (finalized 2026-11-29; LICENSE text + in-app text + caveats). Attribution review still open |
 | `build.gradle.kts`, `gradle/libs.versions.toml`, `settings-snippet.gradle.kts`, `consumer-rules.pro`, `src/main/AndroidManifest.xml` | build (verified with Gradle 9.9.2 + AGP 9.5.3 in a throw-away root; see below) |
-| `native/tesseract4android/`, `third_party/Tesseract4Android` (git submodule, tag 4.9.0) | Tesseract4Android **built from source** (NDK/CMake) for both flavors; replaces the vendored AAR |
+| `native/tesseract4android/`, `third_party/Tesseract4Android` (vendored, pruned, tag 4.9.0) | Tesseract4Android **built from source** (NDK/CMake) for both flavors; re-created by `scripts/vendor-tesseract4android.sh` |
 | `CONTRIBUTING.md`, `scripts/check-dco.sh` | DCO (no CLA), licence rules for contributions |
 | `docs/PDFIUM_VERSION_DECISION.md` | why PdfiumAndroid 2.0.3 and not 3.0.4-alpha01 |
 | `src/main/kotlin/app/ebook/ocr/` | `OcrGeometry.kt`, `OcrEngine.kt` (contract, aligned with `/workspace/ocr-bench/OcrEngine.kt`), `OcrEngineRegistry.kt` (+ `OcrEnginePolicy.SHIPPED`), `OcrPageRouter.kt` (shipped routing + `ReferenceDevice`), `OcrDocumentModel.kt`; `text/` (`DeHyphenator`, `OcrTextMap`); `layout/` (`ColumnPreSplitter`, `PreSplitMerge`, `PreSplitRecognizer`, `ReadingOrderResolver`, `ParagraphBuilder`, `RoleClassifier`, `ParagraphJoiner`, `PageAssembler`); `pdf/TextLayerAssessor.kt`; `cache/OcrCacheKey.kt`; `eval/OcrMetrics.kt`; `image/BitmapPrep.kt`; `tesseract/` (`TesseractOcrEngine` implemented, `TessNative` seam + real T4A backend, `TessResultMapper`, `TessData` installer); `pdf/PdfiumTextProbe.kt` (+ `PdfiumText` U+FFFE fix); `paddle/PaddleOcrEngine.kt` (stub) |
@@ -34,7 +35,7 @@ OCR and document-text pipeline for the ebook reader with cloned-voice read-aloud
 | `corpus-tools/degrade_scan.py` | labeled synthetic degradations (skew, low-light, blur, curve) of a PD scan |
 
 ## Tesseract4Android source build and Gradle build
-* After cloning: `git submodule update --init third_party/Tesseract4Android` (pinned to tag 4.9.0, commit `15c534717b1cb58261b58d4e4c1200c7f81f668c`; the Tesseract/Leptonica/libjpeg/libpng sources are in that tree). Merge `settings-snippet.gradle.kts` into the app's settings (`:ocr` and `:tesseract4android`).
+* After cloning, the Tesseract/Leptonica/libjpeg/libpng sources are already in `third_party/Tesseract4Android` (vendored from https://github.com/adaptech-cz/Tesseract4Android.git tag 4.9.0, commit `15c534717b1cb58261b58d4e4c1200c7f81f668c`, with Leptonica fuzzing seed ZIPs excluded; see that directory's `VENDOR.txt` and `scripts/vendor-tesseract4android.sh`). Merge `settings-snippet.gradle.kts` into the app's settings (`:ocr` and `:tesseract4android`).
 * Toolchain pins (verified on the box 2026-11-27): Gradle 9.9.2, AGP 9.5.3, Android platform 35, **NDK r27d (27.3.13750724)**, **CMake 3.31.6**. Overrides: `-Pocr.ndk.version`, `-Pocr.cmake.version`, `-Pocr.abis=arm64-v8a`.
 * `scripts/gradle-verify.sh [all|native|compile|test|free-check]` generates a throw-away root in `/tmp/gverify` and runs it (default ABI arm64-v8a; `OCR_ABIS=all` for all four).
 * **Result 2026-11-27 (box, Gradle 9.9.2, AGP 9.5.3):** `:tesseract4android:assembleRelease` built for all four ABIs (all-ABI AAR SHA-256 `fde2ca14…01ac`, not reproducibility-checked; 16 KB alignment of arm64-v8a and x86_64 libraries measured with readelf); its public Java API equals the previously vendored AAR's. `:ocr` compiled for `free` and `play` including androidTest sources; Gradle unit tests: **free 97/97, play 98/98**; the free dependency-graph check passed with its play control.

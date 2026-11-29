@@ -3,7 +3,7 @@
 Checked 2026-11-27 (America/New_York). "POM" = `<licenses>` read from the artifact's POM in the named repository that day. Not legal advice.
 Legend: OK permissive and verified | WATCH verified, needs action or attribution | FLAG copyleft/proprietary trap | UNVERIFIED not confirmed.
 Deeper rationale and the engine benchmark audit: `/workspace/ocr-bench/licenses/LICENSE_AUDIT.md` (primary sources, raw copies in `licenses/src`).
-PDF engine study: `docs/PDF_ENGINE_COMPARISON.md`; PdfiumAndroid version decision: `docs/PDFIUM_VERSION_DECISION.md`. Exception text: `docs/GPL_EXCEPTION.md` (finalized 2026-11-29; attribution review still open). Contributor terms: `CONTRIBUTING.md` (DCO).
+PDF engine study: `docs/PDF_ENGINE_COMPARISON.md`; PdfiumAndroid version decision: `docs/PDFIUM_VERSION_DECISION.md`. Project licence files: `LICENSE` (verbatim GPL-3.0, fetched from https://www.gnu.org/licenses/gpl-3.0.txt on 2026-11-29, SHA-256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`) and `NOTICE` (GPL-3.0-or-later plus a pointer to the play-flavor §7 permission). Exception text: `docs/GPL_EXCEPTION.md` (finalized 2026-11-29; attribution review still open). Contributor terms: `CONTRIBUTING.md` (DCO).
 
 ## 0. Project licence and flavors (working assumption, not final)
 
@@ -19,7 +19,7 @@ PDF engine study: `docs/PDF_ENGINE_COMPARISON.md`; PdfiumAndroid version decisio
 | Google SDKs | ML Kit + its Play services / Firebase / Transport internals | **none** (no `com.google.mlkit`, `com.google.android.gms`, `com.google.firebase`, `com.google.android.play`) |
 | Third-party GPL/AGPL code | **not allowed** (cannot be combined with proprietary ML Kit; our permission cannot cover others' code) | allowed if GPL-3-compatible (AGPL via GPLv3 §13; GPL-2.0-or-later) |
 | PDF engine | PdfiumAndroid 2.0.3 (Apache-2.0, `playImplementation`) | Platform `PdfRenderer` / `PdfRendererPreV` text APIs (API 35+ / 31–34 with S-ext 13); otherwise no text layer (OCR). No Pdfium. MuPDF not used |
-| Tesseract4Android | built from source (git submodule, same build for both flavors) | same |
+| Tesseract4Android | built from source (vendored, pruned tree, same build for both flavors) | same |
 | How it is enforced | `playImplementation` / `src/play` | `scripts/check-free-classpath.sh`: source scan, jar scan, Gradle graph and resolved-file scan (bans ML Kit / gms / Firebase **and** `io.legere` / any pdfium artifact or `.so`), with positive controls (play contains ML Kit and Pdfium, including `libpdfium.so`); `FreeFlavorTest` / `FreePdfTextFactoryTest`; `FlavorEngineGuard` at runtime |
 
 **Copyright holders and the exception.** As reported by Jojo (lead dev) on 2026-11-27, **the user is currently the sole
@@ -36,7 +36,7 @@ The exception text was **finalized as is by the copyright holder, risk accepted 
 | kotlinx-serialization-json | 1.13.0 | both | Apache-2.0 | POM (same repo path) | OK |
 | kotlin-stdlib / KGP / serialization plugin | 2.4.21 | both | Apache-2.0 | stdlib POM; plugin POM licence not read | OK (plugin licence UNVERIFIED) |
 | Android Gradle Plugin | 9.5.3 | build only | Apache-2.0 | POM https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.5.3/ | OK |
-| **Tesseract4Android 4.9.0, BUILT FROM SOURCE** by `:tesseract4android` (`native/tesseract4android`) from the git submodule `third_party/Tesseract4Android`, tag 4.9.0 = commit `15c534717b1cb58261b58d4e4c1200c7f81f668c` (`.gitmodules`: https://github.com/adaptech-cz/Tesseract4Android.git). One build for both flavors; no prebuilt AAR, no JitPack, no vendored binary | 4.9.0 | both | Wrapper: Apache-2.0 (repo LICENSE, GitHub API `spdx_id`). **In-tree C/C++ sources, licences read from the submodule files 2026-11-27:** Tesseract 5.5.1 Apache-2.0 (`tesseract/src/LICENSE`); Leptonica 1.85.0 BSD-2-clause-style (`leptonica/src/leptonica-license.txt`, "Copyright 2001-2020 Leptonica"); libjpeg 9f = **IJG licence** (`libjpeg/src/README`: if only executable code is distributed, the documentation must state that the software is "based in part on the work of the Independent JPEG Group"); libpng 1.6.48 = PNG Reference Library License v2 (`libpng/src/LICENSE`, zlib-style) | Submodule tree contents; the AAR built from it (arm64: libjpeg 300 KB, libleptonica 3.0 MB, libpngx 230 KB, libtesseract 4.3 MB; 64-bit ABIs 16 KB aligned, measured) | OK. **WATCH:** attribution texts (IJG sentence mandatory in the notices screen; Leptonica, libpng, Tesseract notices). IJG and PNG licences are generally treated as GPL-compatible (FSF list, from memory: UNVERIFIED this session). Build: NDK r27d + CMake 3.31.6, see section F |
+| **Tesseract4Android 4.9.0, BUILT FROM SOURCE** by `:tesseract4android` (`native/tesseract4android`) from the vendored, pruned `third_party/Tesseract4Android`, tag 4.9.0 = commit `15c534717b1cb58261b58d4e4c1200c7f81f668c` (upstream https://github.com/adaptech-cz/Tesseract4Android.git; `scripts/vendor-tesseract4android.sh`, `VENDOR.txt`). One build for both flavors; no prebuilt AAR, no JitPack, no prebuilt `.so` | 4.9.0 | both | Wrapper: Apache-2.0 (upstream repo LICENSE, GitHub API `spdx_id`). **In-tree C/C++ sources, licences read from the vendored files 2026-11-27 and still present after the prune:** Tesseract 5.5.1 Apache-2.0 (`tesseract/src/LICENSE`); Leptonica 1.85.0 BSD-2-clause-style (`leptonica/src/leptonica-license.txt`, "Copyright 2001-2020 Leptonica"); libjpeg 9f = **IJG licence** (`libjpeg/src/README`: if only executable code is distributed, the documentation must state that the software is "based in part on the work of the Independent JPEG Group"); libpng 1.6.48 = PNG Reference Library License v2 (`libpng/src/LICENSE`, zlib-style) | Vendored tree contents (fuzzing seed ZIPs excluded); the AAR built from it (arm64: libjpeg 300 KB, libleptonica 3.0 MB, libpngx 230 KB, libtesseract 4.3 MB; 64-bit ABIs 16 KB aligned, measured) | OK. **WATCH:** attribution texts (IJG sentence mandatory in the notices screen; Leptonica, libpng, Tesseract notices). IJG and PNG licences are generally treated as GPL-compatible (FSF list, from memory: UNVERIFIED this session). Build: NDK r27d + CMake 3.31.6, see section F |
 | **tessdata_fast `eng.traineddata`** (now **bundled** as an asset, copied to app storage on first run with SHA-256 check) | tessdata_fast HEAD 87416418… (2026-11-27), SHA-256 `7d4322bd…70b2`, 4,113,088 B | both | Apache-2.0 (GitHub API, repository-level) | audit section A | OK; per-file provenance not read (UNVERIFIED). Attribution in notices |
 | pdfiumandroid (+ `-api`, `-core`, Guava 33.6.0-android runtime) | **2.0.3 stable** (not the 3.0.4-alpha01; `docs/PDFIUM_VERSION_DECISION.md`) | **`play` only** (`playImplementation`) | Apache-2.0 (POM of pdfiumandroid 2.0.3 read 2026-11-27; Guava POM); wraps PDFium (BSD-3-Clause upstream, not re-read) which bundles FreeType (FTL or GPL-2.0, dual), libjpeg-turbo, OpenJPEG, lcms2, zlib, etc. (bundled list not read from this AAR, UNVERIFIED; upstream issue #54 asks for this provenance) | Maven Central POMs; AAR SHA-256 in the decision doc | WATCH: community binding, on-device behaviour UNVERIFIED. FreeType must be taken under the FTL (not GPL-2.0-only) for GPLv3 compatibility (UNVERIFIED which notice the binary carries) |
 | **ML Kit Text Recognition (bundled)** `com.google.mlkit:text-recognition` (+ `-chinese`, `-devanagari`, `-japanese`, `-korean`, optional) | 16.0.1 | **`play` only** (`playImplementation`) | **ML Kit Terms of Service** (POM). Proprietary; no reverse engineering/extraction of models; SDK may contact Google servers and sends usage metrics (audit section B) | POM + Google Maven metadata | **FLAG: proprietary.** Allowed only under our section 7 additional permission (finalized 2026-11-29). **F-Droid will not accept it**: F-Droid forbids Google Play Services, Firebase and proprietary SDKs. Disclose in the privacy statement |
@@ -116,15 +116,32 @@ https://gitlab.com/fdroid/fdroidserver/-/raw/master/fdroidserver/scanner.py
 Live SUSS signatures: https://fdroid.gitlab.io/fdroid-suss/suss.json (104 signatures, fetched 2026-11-27). **None**
 mention pdfium, libpdfium, PdfiumAndroid or `io.legere`.
 
-What the scanner does, from the code:
-* `scan_source` walks the **checked-out source tree** (after `prebuild`, before the main Gradle/`build` step). It
-  treats a file whose name matches `.*\.so(\..+)*$` as a fatal **"shared library"** problem, and `.aar` / `.jar` /
-  `.a` the same way, unless `scanignore` / `scandelete` applies (or the path looks like a test). It also rejects
+What the scanner does, from the code (re-read 2026-11-29 from the same `scanner.py` on fdroidserver master):
+* `scan_source` walks the **checked-out source tree** (after `prebuild`, before the main Gradle/`build` step), including
+  git submodule checkouts. The only directories it skips by name are `.git` and `.hg`. There is **no** built-in way to
+  exclude a path that lives inside a submodule without a recipe field: `handleproblem` only consults `scanignore`,
+  `scandelete`, or a warning-only match if the relative path contains `src/test` or `/test/` (Build Metadata Reference,
+  `scanignore` / `scandelete`, https://f-droid.org/docs/Build_Metadata_Reference/, read 2026-11-29).
+* A file whose name ends in `.zip` is a fatal **"ZIP file archive"** problem (same `scan_source` loop). `.so` / `.aar` /
+  `.jar` / `.a` are likewise fatal unless `scanignore` / `scandelete` applies (or the path looks like a test). It also rejects
   Gradle `maven { url }` values outside the trusted-repo list (Maven Central is listed as `repo1.maven.org/maven2`
   and `maven.google.com`). It does **not** unpack Gradle/Maven-cache AARs, and it does not look inside a dependency
   that is only downloaded during the later `build` phase.
 * `scan_binary` (the built APK) runs `dexdump` and matches class names against SUSS; it also rejects extra APK
   signing blocks and a `debuggable` flag. It does **not** inspect `lib/**/*.so` in the APK.
+
+**Leptonica fuzzing ZIPs (Gauge F-Droid dry run, 2026-11-29, P2).** The only versioned `scan_source` hits in this
+repo were three seed-corpus ZIP files in the in-tree Leptonica 1.85.0 copy that ships inside Tesseract4Android
+4.9.0 (`third_party/Tesseract4Android/tesseract4android/src/main/cpp/leptonica/src/prog/fuzzing/`, upstream commit
+`15c534717b1cb58261b58d4e4c1200c7f81f668c`; Leptonica is not a nested git submodule). Our Android CMake
+(`leptonica/CMakeLists.txt`) GLOBs only `src/src/*.c` / `*.h`; upstream Leptonica CMake adds `prog/` only when
+`BUILD_PROG` is on, and `prog/CMakeLists.txt` does not mention `fuzzing`. No `:ocr` test references those files.
+Because submodule content cannot be deleted without a fork, the tree is now a **vendored, pruned copy** of that
+commit, with only those three ZIPs excluded (`scripts/vendor-tesseract4android.sh`, `VENDOR.txt`). A user-owned
+GitHub fork with the ZIPs removed was considered and not done (it would need a push that has not been approved).
+`fdroidserver` 2.4.6 `scan_source` over a git-archive of the versioned tree: 3 fatal ZIP hits before the prune, 0
+after. (The scanner also auto-deletes `gradlew` / `gradle-wrapper.jar` in the vendored tree and does not count
+those as fatals.) The F-Droid recipe therefore needs no `rm:`, `scandelete:` or `scanignore:` line for these files.
 
 Consequence for `io.legere:pdfiumandroid:2.0.3` from Maven Central: the automated scanner will **not** flag the
 `libpdfium.so` inside that AAR, because Gradle fetches it at build time, after `scan_source`, and `scan_binary`
@@ -238,14 +255,14 @@ with a positive control that `play` contains them.
 
 | Component | How it should enter `free` | F-Droid rule |
 |---|---|---|
-| **Tesseract4Android 4.9.0** | Compiled from the git submodule by `:tesseract4android` (NDK r27d + CMake), both flavors. Vendored AAR removed. | "from source compilation." Build verified on the box 2026-11-27 (Gradle 9.9.2, AGP 9.5.3, NDK r27d, CMake 3.31.6). Not verified: F-Droid’s build server, `fdroid build`/`scanner`, a device run |
+| **Tesseract4Android 4.9.0** | Compiled from the vendored, pruned tree by `:tesseract4android` (NDK r27d + CMake), both flavors. Prebuilt AAR removed. | "from source compilation." Build verified on the box 2026-11-27 (Gradle 9.9.2, AGP 9.5.3, NDK r27d, CMake 3.31.6). Not verified: F-Droid’s build server, `fdroid build`/`scanner`, a device run |
 | **PdfiumAndroid** | **`play` only** (Maven Central 2.0.3). **`free`: not included** (recommendation F.4). | See F.3–F.4 |
 | kotlinx, androidx.annotation, Guava | Maven Central / Google Maven. `androidx.annotation` 1.3.0 in `:tesseract4android` (upstream pin); 1.9.1 in `:ocr` (`RequiresApi` / `RequiresExtension`, Apache-2.0). Guava 33.6.0-android is a PdfiumAndroid runtime dep and is **in `play` only** after the split (verified on `freeDebugRuntimeClasspath` / `playDebugRuntimeClasspath`, 2026-11-27) | allowed |
 | `eng.traineddata` | asset, Apache-2.0 | freely licensed asset |
 | ML Kit | never in `free` | forbidden |
 | MuPDF | not used | would need a source build; `maven.ghostscript.com` is not trusted |
 
-**Draft F-Droid recipe fields (UNVERIFIED, never run through `fdroid build`):** `submodules: yes`; **`ndk: r27d`**
+**Draft F-Droid recipe fields (UNVERIFIED, never run through `fdroid build`):** no `submodules:` (Tesseract sources are vendored); **`ndk: r27d`**
 (the metadata reference accepts `r27d` or `27.3.13750724`; Jojo: r27d can be pinned. Whether the build server offers
 r27d is still unverified); `gradle: free`; `gradleprops: ocr.cmake.version=3.22.1` only if the server lacks CMake
 3.31.6 (the Tesseract module honours `-Pocr.ndk.version`, `-Pocr.cmake.version`, `-Pocr.abis`). No `scanignore` for
