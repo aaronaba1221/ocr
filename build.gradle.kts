@@ -96,6 +96,25 @@ android {
     testOptions {
         unitTests.all { it.useJUnitPlatform() }
     }
+
+    // Device-run only: -Pocr.androidTestAbis=arm64-v8a drops other ABIs (armeabi-v7a / x86 /
+    // x86_64 from play's Maven Pdfium / ML Kit AARs) from this Gradle invocation's packaging
+    // so the androidTest APK is small enough to copy. Do not set this property when publishing
+    // the library AAR. Package name is unchanged (app.ebook.ocr.test).
+    val androidTestAbis = providers.gradleProperty("ocr.androidTestAbis").orNull
+        ?.split(',')
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        .orEmpty()
+    if (androidTestAbis.isNotEmpty()) {
+        val drop = listOf("armeabi", "armeabi-v7a", "x86", "x86_64", "arm64-v8a", "riscv64")
+            .filter { it !in androidTestAbis }
+        packaging {
+            jniLibs {
+                drop.forEach { abi -> excludes += "lib/$abi/**" }
+            }
+        }
+    }
 }
 
 kotlin {

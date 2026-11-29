@@ -1,16 +1,18 @@
 // Shared machine-readable logger for the S22 device run.
-// Every line goes to logcat tag OcrDeviceRun as KEY=VALUE pairs, and is appended to a JSON
-// results file under the target app's external files dir (falls back to filesDir).
+// Every line goes to logcat tag OcrDeviceRun as KEY=VALUE pairs, is appended to an ndjson
+// file, and is folded into an aggregate JSON (rebuilt from the ndjson, because each
+// `am instrument` is a new process and an in-memory list would keep only that process).
+// Both files live under the target app's external files dir (falls back to filesDir).
 package app.ebook.ocr
 
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Debug
 import android.util.Log
+import app.ebook.ocr.eval.DeviceRunEventLog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 object DeviceRunReporter {
@@ -18,7 +20,6 @@ object DeviceRunReporter {
     const val RESULTS_NAME = "ocr-device-run.json"
     const val NDJSON_NAME = "ocr-device-run.ndjson"
 
-    private val events = CopyOnWriteArrayList<JSONObject>()
     private val pathLogged = AtomicBoolean(false)
 
     val targetContext: Context get() = DeviceTestAssets.targetContext
@@ -71,9 +72,15 @@ object DeviceRunReporter {
         obj.put("event", event)
         obj.put("ts_ms", System.currentTimeMillis())
         for ((k, v) in pairs) obj.put(k, jsonValue(v))
-        events.add(obj)
-        runCatching { ndjsonFile().appendText(obj.toString() + "\n") }
-        flushJson()
+        runCatching {
+            DeviceRunEventLog.appendAndRewrite(
+                ndjsonFile(),
+                resultsFile(),
+                obj.toString(),
+                tag = TAG,
+                extra = mapOf("results_path" to resultsPath()),
+            )
+        }
         // Keep the older audit file too (same directory when possible, plus filesDir).
         runCatching { File(targetContext.filesDir, "ocr-results.log").appendText(line + "\n") }
         runCatching { File(resultsDir(), "ocr-results.log").appendText(line + "\n") }
@@ -123,18 +130,6 @@ object DeviceRunReporter {
             val path = resultsPath()
             Log.i(TAG, "event=RESULTS_PATH path=$path")
         }
-    }
-
-    @Synchronized
-    private fun flushJson() {
-        val root = JSONObject()
-        root.put("tag", TAG)
-        root.put("results_path", resultsPath())
-        root.put("event_count", events.size)
-        val arr = JSONArray()
-        events.forEach { arr.put(it) }
-        root.put("events", arr)
-        resultsFile().writeText(root.toString(2))
     }
 
     private fun fmt(v: Any?): String = when (v) {

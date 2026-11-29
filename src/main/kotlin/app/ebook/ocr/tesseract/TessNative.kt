@@ -127,7 +127,12 @@ internal class Tess4AndroidSession(private val api: TessBaseAPI) : TessSession {
         // still ran after stop(). GetHOCRText(monitor, page) (hocrrenderer.cpp) calls Recognize(monitor) when needed
         // and leaves page_res_ populated, so the ResultIterator below still has word boxes and confidences.
         // The hOCR HTML the JNI allocates is discarded here and is not parsed or stored (hocr() is a separate,
-        // debug-only call). Cancel is still only checked per word, not during FindLines.
+        // debug-only call). Tesseract 5.5.1 / Tesseract4Android 4.9.0 do wire ETEXT_DESC.cancel and
+        // progress_callback2 on this GetHOCRText path (tessbaseapi.cpp: cancelFunc reads cancel_ocr),
+        // but TessBaseAPI::Recognize calls FindLines() / SegmentPage with no monitor — those callbacks
+        // are first consulted in recog_all_words / RecogAllWordsPassN, once per word. They do not fire
+        // during layout. Patching upstream FindLines is not a trivial/justified change, so stop() mid-layout
+        // still waits for FindLines to finish on the worker.
         api.getHOCRText(0)
         val it: ResultIterator = api.resultIterator ?: return emptyList()
         val out = ArrayList<TessWord>()

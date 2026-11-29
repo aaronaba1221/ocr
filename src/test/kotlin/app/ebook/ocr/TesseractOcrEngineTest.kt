@@ -274,6 +274,33 @@ class TesseractOcrEngineTest {
     }
 
     @Test
+    fun cancelReturnsWithoutWaitingForLayoutAnalysis() = runBlocking {
+        // Real FindLines ignores stop(); the fake stays blocked until releaseRecognize().
+        // recognize()'s finally/giveBack must not awaitTermination of that prefix.
+        val b = FakeTessBackend(blockUntilStopped = true, stopUnblocksRecognize = false)
+        val e = engine(b) // default destroyTimeoutMs is 10 s; joining must not approach that
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) { e.recognize(image, en) }
+        assertTrue(b.recognizing.await(5, TimeUnit.SECONDS))
+        val t0 = System.nanoTime()
+        withTimeout(2_000) { job.cancelAndJoin() }
+        val joinMs = (System.nanoTime() - t0) / 1_000_000
+        assertTrue(joinMs < 250, "cancel must return without waiting for FindLines, was ${joinMs}ms")
+        val s = b.sessions.single()
+        assertTrue("stop" in s.calls)
+        assertFalse(s.recycled, "recycle stays on the worker behind the in-flight layout pass")
+        // A later page can start a fresh session while the cancelled native call is still running.
+        b.blockUntilStopped = false
+        b.words = TessFixtures.twoColumns()
+        val r = e.recognize(image, en)
+        assertEquals(2, b.sessions.size)
+        assertEquals(2, r.blocks.size)
+        s.releaseRecognize()
+        assertTrue(s.awaitRecycled(), "cancelled session must still recycle on the worker")
+        assertTrue(s.recycleThreads.all { it.startsWith("tesseract-") }, s.recycleThreads.toString())
+        assertEquals(b.pagesPrepared.get(), b.pagesReleased.get())
+    }
+
+    @Test
     fun pageTimeoutDropsTheSessionOnTheWorkerRatherThanWaiting() = runBlocking {
         val b = FakeTessBackend(blockUntilStopped = true, stopUnblocksRecognize = false)
         val e = engine(b, destroyTimeoutMs = 50, pageTimeoutMs = 80)
