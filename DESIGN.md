@@ -19,8 +19,8 @@ shaped this design:
    will calibrate the confidence gate and the phone timings; it does not reopen the default-engine decision unless a later measurement
    contradicts it.
 3. **Licence (changed 2026-11-27): the app is GPL-3.0-or-later** (working assumption) and ships in two flavors:
-   `play` (Google Play; ML Kit allowed under a GPLv3 section 7 additional permission, DRAFT in
-   `docs/GPL_EXCEPTION_DRAFT.md`) and `free` (F-Droid; no Google SDKs, Tesseract is the full OCR path). Third-party
+   `play` (Google Play; ML Kit allowed under a GPLv3 section 7 additional permission, finalized 2026-11-29, in
+   `docs/GPL_EXCEPTION.md`) and `free` (F-Droid; no Google SDKs, Tesseract is the full OCR path). Third-party
    GPL/AGPL code (MuPDF, Ghostscript, iText, DjVuLibre) can never be in `play` (it cannot be combined with
    proprietary ML Kit and our permission cannot cover it); at most `free`. Details: `LICENSES.md` sections 0, E, F.
    epublib's licence is unverified.
@@ -260,7 +260,7 @@ The p06-class splitter miss is why step 3 inspects `columnCount` after ML Kit: s
 * **Rotation is applied by our `BitmapPrep`**, not by ML Kit's `rotationDegrees`, so geometry is always in upright-image pixels regardless of ML Kit's coordinate semantics under rotation (UNVERIFIED, so avoided).
 * Cancellation: `Task` is awaited with `suspendCancellableCoroutine` (no play-services-coroutines dependency); on cancellation the late result is discarded and the bitmap is intentionally **not** recycled while ML Kit may still read it.
 * `close()` is deferred while calls are in flight and idempotent; the engine re-creates recognizers lazily.
-* Licence: proprietary (ML Kit APIs Terms of Service); data stays on-device but the SDK may contact Google for updates and sends usage metrics (audit section B). Flag for the product's privacy statement. Shipped only in `play` (`playImplementation`), under the DRAFT GPLv3 section 7 permission; F-Droid forbids it. `BitmapPrep` moved to `image/` (shared).
+* Licence: proprietary (ML Kit APIs Terms of Service); data stays on-device but the SDK may contact Google for updates and sends usage metrics (audit section B). Flag for the product's privacy statement. Shipped only in `play` (`playImplementation`), under the GPLv3 section 7 permission (`docs/GPL_EXCEPTION.md`, finalized 2026-11-29); F-Droid forbids it. `BitmapPrep` moved to `image/` (shared).
 * Unknown: accuracy, speed, memory, behaviour on 16 KB-page devices beyond the audit's ELF alignment check (arm64/x86_64 aligned at 0x4000), whether ML Kit's own block order is column-aware.
 
 ### 3.3 Tesseract4Android 4.9.0 (shipped default, mandatory on multi-column; the full path in `free`): `tesseract/` IMPLEMENTED

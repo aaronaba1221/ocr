@@ -1,8 +1,9 @@
 # GPLv3 section 7 additional permission for Google ML Kit (`play` flavor)
 
-> **DRAFT, NEEDS LEGAL REVIEW AND ATTRIBUTION REVIEW.**
-> Written by Lens (the `:ocr` agent) on 2026-11-27 (America/New_York). Not legal advice. Not in force until the
-> copyright holder (currently the user alone, as reported by Jojo 2026-11-27; see section 3) publishes it and a lawyer has reviewed it. Placeholders are in [brackets].
+> **Exception text finalized as is by the copyright holder, risk accepted without counsel review, 2026-11-29.**
+> Attribution review is still open. Written by Lens (the `:ocr` agent) on 2026-11-27 (America/New_York). Not legal
+> advice. Placeholders in [brackets] are still to be filled when the text is placed in `LICENSE`. The AI-assisted
+> authorship note and other non-exception items in section 3 remain open.
 
 Decision this implements (user, relayed by the parent agent on 2026-11-27): the app is **GPL-3.0-or-later**, ships on
 **Google Play and F-Droid**, the `play` flavor keeps **Google ML Kit** under a GPLv3 section 7 additional permission,
@@ -66,7 +67,7 @@ Source-file header pointer (proposed, for every file whose copyright we hold):
 // Copyright (C) [years] [holder(s)]. See LICENSE for the additional permission for Google ML Kit.
 ```
 
-Open drafting points for the lawyer:
+Drafting points recorded at finalization (accepted as-is, 2026-11-29, not changed):
 1. Whether naming Maven groups is precise enough, or whether the exact artifact list should be enumerated
    (today: `com.google.mlkit:text-recognition` 16.0.1 and its script variants, plus their transitive Google
    dependencies, e.g. `play-services-base`, `play-services-basement`, `play-services-tasks`, ML Kit `common`,
@@ -81,7 +82,7 @@ Open drafting points for the lawyer:
 
 ## 2. Plain-language version for the in-app "Licences / Notices" screen
 
-> **DRAFT, NEEDS LEGAL REVIEW AND ATTRIBUTION REVIEW.**
+> **ATTRIBUTION REVIEW still open.** The plain-language exception text below was finalized as is on 2026-11-29.
 
 **Play Store version**
 
@@ -103,10 +104,15 @@ This version contains no Google libraries; text recognition uses Tesseract (Apac
 [repository URL].
 
 (Both screens must also list every third-party component and its licence; that list is generated from LICENSES.md
-and is not part of this draft. Attribution review must check Tesseract, Leptonica, libjpeg, libpng, PDFium and its
+and is not part of the exception text. Attribution review is still open and must check Tesseract, Leptonica, libjpeg, libpng, PDFium and its
 bundled libraries, tessdata, Kotlin libraries, and ML Kit's own notices in `play`.)
 
-## 3. Caveats (must be resolved before this text is used)
+## 3. Caveats
+
+The exception text in sections 1–2 was finalized as is on 2026-11-29. The list below is not a precondition for that
+text. Items that remain open are labelled as such (attribution review, AI-assisted authorship, the sole-holder
+record, F-Droid's view of a LICENSE that contains this permission, and GPL-3.0-or-later as a working assumption).
+The espeak lexicon risk was accepted on 2026-11-27 (section 3.3).
 
 1. **Only copyright holders can grant it** (today: the user alone, see point 2). The FSF FAQ: "Only the copyright holders for the program can legally
    release their software under these terms ... you cannot authorize the exception for [other authors' GPL code]."
@@ -118,8 +124,8 @@ bundled libraries, tessdata, Kotlin libraries, and ML Kit's own notices in `play
    anyone the right to *change* the exception later: adding another Google SDK would need the consent of every
    contributor who has signed off since the first outside contribution.
    **Current holder (record):** as reported by Jojo on 2026-11-27, the user is currently the sole copyright holder, so
-   the exception is theirs to grant; not independently verified. Legal review should also look at AI-assisted authorship
-   and any third-party files in the repository.
+   the exception is theirs to grant; not independently verified. Open item (not resolved at exception finalization):
+   review of AI-assisted authorship and any third-party files in the repository.
 3. **It cannot cover third-party GPL or AGPL code.** Any GPL/AGPL library written by others stays under its own terms,
    which forbid combining it with proprietary ML Kit. So no third-party GPL/AGPL code may be in the `play` flavor.
    Per-dependency check (details in LICENSES.md section E):
@@ -146,7 +152,8 @@ bundled libraries, tessdata, Kotlin libraries, and ML Kit's own notices in `play
      copyright holder of the app's own code, declined a counsel review of this item. The owner answered a question card
      in Jojo's chat, verified by Lens: "I accept the risk, no lawyer review needed." This item is therefore no longer
      flagged for counsel. The acceptance does not change the licence on the lexicon itself: the espeak-ng authors hold
-     its copyright, and the steps (a) to (d) above remain required. The rest of this document is still DRAFT.
+     its copyright, and the steps (a) to (d) above remain required. The exception text was later finalized as is
+     (2026-11-29) without counsel review; attribution review and the AI-assisted authorship note (section 3.2) remain open.
    * **Other modules (not checked by Lens, must be checked by their owners):** Piper TTS (`piper1-gpl`, GPL-3.0) and
      the espeak-ng *runtime* (GPL-3.0-or-later) (licences from general knowledge, UNVERIFIED this session) must not be
      linked into the `play` APK; libmobi (LGPL-3.0, compatible if dynamically linked and replaceable, UNVERIFIED). Any

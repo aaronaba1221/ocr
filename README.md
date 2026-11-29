@@ -2,7 +2,7 @@
 
 OCR and document-text pipeline for the ebook reader with cloned-voice read-aloud. Start with `DESIGN.md`. Date of checks: 2026-11-27.
 
-**Licence:** GPL-3.0-or-later (working assumption), two flavors: `play` (Google Play, ML Kit under a DRAFT GPLv3 section 7 permission) and `free` (F-Droid, no Google SDKs). See `LICENSES.md` and `docs/GPL_EXCEPTION_DRAFT.md`.
+**Licence:** GPL-3.0-or-later (working assumption), two flavors: `play` (Google Play, ML Kit under a GPLv3 section 7 permission, finalized 2026-11-29) and `free` (F-Droid, no Google SDKs). See `LICENSES.md` and `docs/GPL_EXCEPTION.md`.
 
 ## Shipped defaults
 * **Engine policy:** `play`: `OcrEnginePolicy.SHIPPED`/`PLAY` = `EVIDENCE_ORDER` (Tesseract, ML Kit, PP-OCR). `free`: `OcrEnginePolicy.FREE` (Tesseract, PP-OCR; no ML Kit fast path; Tesseract is the full path). See `DESIGN.md` §3.1, `OcrPageRouter`, `FlavorEngineGuard`.
@@ -18,10 +18,10 @@ OCR and document-text pipeline for the ebook reader with cloned-voice read-aloud
 | `CORPUS.md` | corpus plan, categories, storage, metrics, provisional thresholds, harness outline |
 | `LICENSES.md` | licence ledger per flavor, GPL/AGPL re-evaluation, F-Droid rules |
 | `docs/PDF_ENGINE_COMPARISON.md` | MuPDF vs PdfiumAndroid study + desktop proxy benchmark (`/workspace/pdf-bench`) |
-| `docs/GPL_EXCEPTION_DRAFT.md` | DRAFT GPLv3 §7 permission for ML Kit (LICENSE text + in-app text + caveats, CONTRIBUTING/DCO wording) |
+| `docs/GPL_EXCEPTION.md` | GPLv3 §7 permission for ML Kit (finalized 2026-11-29; LICENSE text + in-app text + caveats). Attribution review still open |
 | `build.gradle.kts`, `gradle/libs.versions.toml`, `settings-snippet.gradle.kts`, `consumer-rules.pro`, `src/main/AndroidManifest.xml` | build (verified with Gradle 9.9.2 + AGP 9.5.3 in a throw-away root; see below) |
 | `native/tesseract4android/`, `third_party/Tesseract4Android` (git submodule, tag 4.9.0) | Tesseract4Android **built from source** (NDK/CMake) for both flavors; replaces the vendored AAR |
-| `CONTRIBUTING.md`, `scripts/check-dco.sh` | DCO (no CLA), licence rules for contributions (DRAFT, needs legal review) |
+| `CONTRIBUTING.md`, `scripts/check-dco.sh` | DCO (no CLA), licence rules for contributions |
 | `docs/PDFIUM_VERSION_DECISION.md` | why PdfiumAndroid 2.0.3 and not 3.0.4-alpha01 |
 | `src/main/kotlin/app/ebook/ocr/` | `OcrGeometry.kt`, `OcrEngine.kt` (contract, aligned with `/workspace/ocr-bench/OcrEngine.kt`), `OcrEngineRegistry.kt` (+ `OcrEnginePolicy.SHIPPED`), `OcrPageRouter.kt` (shipped routing + `ReferenceDevice`), `OcrDocumentModel.kt`; `text/` (`DeHyphenator`, `OcrTextMap`); `layout/` (`ColumnPreSplitter`, `PreSplitMerge`, `PreSplitRecognizer`, `ReadingOrderResolver`, `ParagraphBuilder`, `RoleClassifier`, `ParagraphJoiner`, `PageAssembler`); `pdf/TextLayerAssessor.kt`; `cache/OcrCacheKey.kt`; `eval/OcrMetrics.kt`; `image/BitmapPrep.kt`; `tesseract/` (`TesseractOcrEngine` implemented, `TessNative` seam + real T4A backend, `TessResultMapper`, `TessData` installer); `pdf/PdfiumTextProbe.kt` (+ `PdfiumText` U+FFFE fix); `paddle/PaddleOcrEngine.kt` (stub) |
 | `src/main/assets/tessdata/eng.traineddata` | bundled tessdata_fast English (4.1 MB, SHA-256 checked on install) |

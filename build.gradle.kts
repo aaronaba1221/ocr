@@ -116,7 +116,7 @@ dependencies {
     implementation(libs.androidx.annotation)
 
     // --- ML Kit Text Recognition v2, BUNDLED ONLY, PLAY FLAVOR ONLY ------------------------------------------------------------
-    // Proprietary SDK (ML Kit APIs Terms of Service), linked under the GPLv3 section 7 additional permission (DRAFT).
+    // Proprietary SDK (ML Kit APIs Terms of Service), linked under the GPLv3 section 7 additional permission (docs/GPL_EXCEPTION.md, finalized 2026-11-29).
     // Never `implementation`: that would put ML Kit into the free flavor. Unbundled Play-services artifacts must not be added.
     "playImplementation"(libs.ocr.mlkit.latin)
     fun script(name: String, dep: Provider<MinimalExternalModuleDependency>) {

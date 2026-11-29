@@ -3,7 +3,7 @@
 Checked 2026-11-27 (America/New_York). "POM" = `<licenses>` read from the artifact's POM in the named repository that day. Not legal advice.
 Legend: OK permissive and verified | WATCH verified, needs action or attribution | FLAG copyleft/proprietary trap | UNVERIFIED not confirmed.
 Deeper rationale and the engine benchmark audit: `/workspace/ocr-bench/licenses/LICENSE_AUDIT.md` (primary sources, raw copies in `licenses/src`).
-PDF engine study: `docs/PDF_ENGINE_COMPARISON.md`; PdfiumAndroid version decision: `docs/PDFIUM_VERSION_DECISION.md`. Exception text: `docs/GPL_EXCEPTION_DRAFT.md` (DRAFT). Contributor terms: `CONTRIBUTING.md` (DCO).
+PDF engine study: `docs/PDF_ENGINE_COMPARISON.md`; PdfiumAndroid version decision: `docs/PDFIUM_VERSION_DECISION.md`. Exception text: `docs/GPL_EXCEPTION.md` (finalized 2026-11-29; attribution review still open). Contributor terms: `CONTRIBUTING.md` (DCO).
 
 ## 0. Project licence and flavors (working assumption, not final)
 
@@ -14,7 +14,7 @@ PDF engine study: `docs/PDF_ENGINE_COMPARISON.md`; PdfiumAndroid version decisio
 
 | | `play` (Google Play) | `free` (F-Droid) |
 |---|---|---|
-| Our code | GPL-3.0-or-later **+ section 7 additional permission for Google ML Kit** (DRAFT, `docs/GPL_EXCEPTION_DRAFT.md`) | GPL-3.0-or-later (the permission is in LICENSE but unused) |
+| Our code | GPL-3.0-or-later **+ section 7 additional permission for Google ML Kit** (finalized 2026-11-29, `docs/GPL_EXCEPTION.md`) | GPL-3.0-or-later (the permission is in LICENSE but unused) |
 | OCR engines | ML Kit (fast path, proprietary) + Tesseract | Tesseract only (full path); PP-OCRv5/ONNX optional |
 | Google SDKs | ML Kit + its Play services / Firebase / Transport internals | **none** (no `com.google.mlkit`, `com.google.android.gms`, `com.google.firebase`, `com.google.android.play`) |
 | Third-party GPL/AGPL code | **not allowed** (cannot be combined with proprietary ML Kit; our permission cannot cover others' code) | allowed if GPL-3-compatible (AGPL via GPLv3 §13; GPL-2.0-or-later) |
@@ -23,10 +23,11 @@ PDF engine study: `docs/PDF_ENGINE_COMPARISON.md`; PdfiumAndroid version decisio
 | How it is enforced | `playImplementation` / `src/play` | `scripts/check-free-classpath.sh`: source scan, jar scan, Gradle graph and resolved-file scan (bans ML Kit / gms / Firebase **and** `io.legere` / any pdfium artifact or `.so`), with positive controls (play contains ML Kit and Pdfium, including `libpdfium.so`); `FreeFlavorTest` / `FreePdfTextFactoryTest`; `FlavorEngineGuard` at runtime |
 
 **Copyright holders and the exception.** As reported by Jojo (lead dev) on 2026-11-27, **the user is currently the sole
-copyright holder** of the app code, so the section 7 exception is theirs to grant (not independently verified; legal
-review should confirm, including authorship questions for AI-assisted code and any third-party files). The mechanism for
-future contributors is the **DCO** (`CONTRIBUTING.md`, decided 2026-11-27; **no CLA**). The exception is a **DRAFT, NEEDS
-LEGAL REVIEW** (`docs/GPL_EXCEPTION_DRAFT.md`) and is not in force until the holder publishes it in `LICENSE`.
+copyright holder** of the app code, so the section 7 exception is theirs to grant (not independently verified).
+**Open items (not the exception text):** authorship questions for AI-assisted code, and any third-party files, remain
+to be reviewed. The mechanism for future contributors is the **DCO** (`CONTRIBUTING.md`, decided 2026-11-27; **no CLA**).
+The exception text was **finalized as is by the copyright holder, risk accepted without counsel review, 2026-11-29**
+(`docs/GPL_EXCEPTION.md`) and is to be placed in `LICENSE`. Attribution review remains open.
 
 ## A. In the build (`build.gradle.kts`)
 | Dependency | Version | Flavors | Licence | Checked against | Flag |
@@ -38,7 +39,7 @@ LEGAL REVIEW** (`docs/GPL_EXCEPTION_DRAFT.md`) and is not in force until the hol
 | **Tesseract4Android 4.9.0, BUILT FROM SOURCE** by `:tesseract4android` (`native/tesseract4android`) from the git submodule `third_party/Tesseract4Android`, tag 4.9.0 = commit `15c534717b1cb58261b58d4e4c1200c7f81f668c` (`.gitmodules`: https://github.com/adaptech-cz/Tesseract4Android.git). One build for both flavors; no prebuilt AAR, no JitPack, no vendored binary | 4.9.0 | both | Wrapper: Apache-2.0 (repo LICENSE, GitHub API `spdx_id`). **In-tree C/C++ sources, licences read from the submodule files 2026-11-27:** Tesseract 5.5.1 Apache-2.0 (`tesseract/src/LICENSE`); Leptonica 1.85.0 BSD-2-clause-style (`leptonica/src/leptonica-license.txt`, "Copyright 2001-2020 Leptonica"); libjpeg 9f = **IJG licence** (`libjpeg/src/README`: if only executable code is distributed, the documentation must state that the software is "based in part on the work of the Independent JPEG Group"); libpng 1.6.48 = PNG Reference Library License v2 (`libpng/src/LICENSE`, zlib-style) | Submodule tree contents; the AAR built from it (arm64: libjpeg 300 KB, libleptonica 3.0 MB, libpngx 230 KB, libtesseract 4.3 MB; 64-bit ABIs 16 KB aligned, measured) | OK. **WATCH:** attribution texts (IJG sentence mandatory in the notices screen; Leptonica, libpng, Tesseract notices). IJG and PNG licences are generally treated as GPL-compatible (FSF list, from memory: UNVERIFIED this session). Build: NDK r27d + CMake 3.31.6, see section F |
 | **tessdata_fast `eng.traineddata`** (now **bundled** as an asset, copied to app storage on first run with SHA-256 check) | tessdata_fast HEAD 87416418… (2026-11-27), SHA-256 `7d4322bd…70b2`, 4,113,088 B | both | Apache-2.0 (GitHub API, repository-level) | audit section A | OK; per-file provenance not read (UNVERIFIED). Attribution in notices |
 | pdfiumandroid (+ `-api`, `-core`, Guava 33.6.0-android runtime) | **2.0.3 stable** (not the 3.0.4-alpha01; `docs/PDFIUM_VERSION_DECISION.md`) | **`play` only** (`playImplementation`) | Apache-2.0 (POM of pdfiumandroid 2.0.3 read 2026-11-27; Guava POM); wraps PDFium (BSD-3-Clause upstream, not re-read) which bundles FreeType (FTL or GPL-2.0, dual), libjpeg-turbo, OpenJPEG, lcms2, zlib, etc. (bundled list not read from this AAR, UNVERIFIED; upstream issue #54 asks for this provenance) | Maven Central POMs; AAR SHA-256 in the decision doc | WATCH: community binding, on-device behaviour UNVERIFIED. FreeType must be taken under the FTL (not GPL-2.0-only) for GPLv3 compatibility (UNVERIFIED which notice the binary carries) |
-| **ML Kit Text Recognition (bundled)** `com.google.mlkit:text-recognition` (+ `-chinese`, `-devanagari`, `-japanese`, `-korean`, optional) | 16.0.1 | **`play` only** (`playImplementation`) | **ML Kit Terms of Service** (POM). Proprietary; no reverse engineering/extraction of models; SDK may contact Google servers and sends usage metrics (audit section B) | POM + Google Maven metadata | **FLAG: proprietary.** Allowed only under our section 7 additional permission (DRAFT). **F-Droid will not accept it**: F-Droid forbids Google Play Services, Firebase and proprietary SDKs. Disclose in the privacy statement |
+| **ML Kit Text Recognition (bundled)** `com.google.mlkit:text-recognition` (+ `-chinese`, `-devanagari`, `-japanese`, `-korean`, optional) | 16.0.1 | **`play` only** (`playImplementation`) | **ML Kit Terms of Service** (POM). Proprietary; no reverse engineering/extraction of models; SDK may contact Google servers and sends usage metrics (audit section B) | POM + Google Maven metadata | **FLAG: proprietary.** Allowed only under our section 7 additional permission (finalized 2026-11-29). **F-Droid will not accept it**: F-Droid forbids Google Play Services, Firebase and proprietary SDKs. Disclose in the privacy statement |
 
 ## B. Test-only
 | Dependency | Version | Licence | Checked against | Flag |
@@ -254,4 +255,4 @@ Pdfium is play-only (the only binary-looking asset in `free` is `eng.traineddata
 
 ## G. Notices screen / attribution (to do, not done)
 Generate the in-app notices from this ledger per flavor (the `free` list must not mention ML Kit as included). The
-plain-language text for the exception is in `docs/GPL_EXCEPTION_DRAFT.md` section 2. The GPL-3.0 text and the Apache-2.0 / BSD NOTICE files of Tesseract, Leptonica and (in `play` only) PDFium must be shipped. IJG (libjpeg) requires the 'based in part on the work of the Independent JPEG Group' sentence (section A).
+plain-language text for the exception is in `docs/GPL_EXCEPTION.md` section 2. The GPL-3.0 text and the Apache-2.0 / BSD NOTICE files of Tesseract, Leptonica and (in `play` only) PDFium must be shipped. IJG (libjpeg) requires the 'based in part on the work of the Independent JPEG Group' sentence (section A).

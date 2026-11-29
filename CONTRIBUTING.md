@@ -1,13 +1,14 @@
 # Contributing to `:ocr` (and the app)
 
-> **DRAFT, NEEDS LEGAL REVIEW.** The licensing wording below depends on the section 7 additional permission in
-> `docs/GPL_EXCEPTION_DRAFT.md`, which is itself a draft. Decision record: 2026-11-27 (America/New_York), engineering
-> decision by Jojo (lead dev): **DCO, not a CLA.**
+> The licensing wording below depends on the section 7 additional permission in `docs/GPL_EXCEPTION.md`.
+> Exception text finalized as is by the copyright holder, risk accepted without counsel review, 2026-11-29.
+> Attribution review and the AI-assisted authorship note in that document remain open.
+> Decision record: 2026-11-27 (America/New_York), engineering decision by Jojo (lead dev): **DCO, not a CLA.**
 
 ## Licence of contributions
 
 The project is **GPL-3.0-or-later** with an **additional permission under GPLv3 section 7** that allows linking the Google
-ML Kit libraries in the Play build (text in `docs/GPL_EXCEPTION_DRAFT.md`, to be placed in `LICENSE`). By contributing you
+ML Kit libraries in the Play build (text in `docs/GPL_EXCEPTION.md`, to be placed in `LICENSE`). By contributing you
 agree that your contribution is licensed under those same terms (GPL-3.0-or-later **with** that additional permission).
 Every source file we own carries (or will carry) an SPDX header:
 

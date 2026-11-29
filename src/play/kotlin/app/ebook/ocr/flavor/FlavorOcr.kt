@@ -1,5 +1,5 @@
 // :ocr/src/play/kotlin/app/ebook/ocr/flavor/FlavorOcr.kt -- `play` flavor (Google Play). ML Kit (proprietary, bundled)
-// is linked under the app's GPLv3 section 7 additional permission (docs/GPL_EXCEPTION_DRAFT.md, DRAFT).
+// is linked under the app's GPLv3 section 7 additional permission (docs/GPL_EXCEPTION.md, finalized 2026-11-29).
 package app.ebook.ocr.flavor
 
 import app.ebook.ocr.DistributionFlavor
