@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -44,8 +45,20 @@ class TesseractOcrEngineTest {
     private val image = OcrImage.FileImage(File("page.jpg"))
     private val en = OcrRequest(languageHints = listOf(OcrLanguage("en")))
 
-    private fun engine(backend: FakeTessBackend, maxInstances: Int = 1, hocr: Boolean = false) =
-        TesseractOcrEngine(dir, assets, backend, maxInstances = maxInstances, includeHocr = hocr, bundled = listOf(fakeModel))
+    private fun engine(
+        backend: FakeTessBackend,
+        maxInstances: Int = 1,
+        hocr: Boolean = false,
+        destroyTimeoutMs: Long = 10_000,
+        pageTimeoutMs: Long? = null,
+    ) = TesseractOcrEngine(
+        dir, assets, backend,
+        maxInstances = maxInstances,
+        includeHocr = hocr,
+        bundled = listOf(fakeModel),
+        destroyTimeoutMs = destroyTimeoutMs,
+        pageTimeoutMs = pageTimeoutMs,
+    )
 
     @Test
     fun benchmarkSettingsPsm3Oem1EngAndRuntimeVersion() = runBlocking {
@@ -189,7 +202,8 @@ class TesseractOcrEngineTest {
         withTimeout(2_000) { job.cancelAndJoin() }
         val s = b.sessions.single()
         assertTrue("stop" in s.calls)
-        assertTrue(s.awaitRecycled(), "cancelled session must be recycled before cancelAndJoin returns")
+        assertTrue(s.awaitRecycled(), "cancelled session must be recycled on the worker after stop() unblocks it")
+        assertTrue(s.recycleThreads.all { it.startsWith("tesseract-") }, s.recycleThreads.toString())
         assertEquals(0, e.liveInstances)
         // Next page gets a fresh native instance.
         b.blockUntilStopped = false
@@ -225,6 +239,59 @@ class TesseractOcrEngineTest {
         assertEquals(0, e.liveInstances)
         e.recognize(image, en)
         assertEquals(2, b.sessions.size, "lazy re-init after close")
+    }
+
+    @Test
+    fun timedOutDestroyDoesNotRecycleOffTheWorkerThread() = runBlocking {
+        // Cancel mid-layout: the fake blocks in recognizeWords with no stop() check (real FindLines
+        // has no per-word cancel). destroy() must time out without recycling off the worker.
+        val b = FakeTessBackend(blockUntilStopped = true, stopUnblocksRecognize = false)
+        val e = engine(b, destroyTimeoutMs = 50)
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) { e.recognize(image, en) }
+        assertTrue(b.recognizing.await(5, TimeUnit.SECONDS))
+        val t0 = System.nanoTime()
+        withTimeout(2_000) { job.cancelAndJoin() }
+        val waitedMs = (System.nanoTime() - t0) / 1_000_000
+        assertTrue(waitedMs < 1_000, "destroy must return after its timeout, was ${waitedMs}ms")
+        val s = b.sessions.single()
+        assertTrue("stop" in s.calls)
+        assertFalse(s.recycled, "recycle must not run on the caller thread when destroy times out")
+        assertTrue(s.recycleThreads.isEmpty(), s.recycleThreads.toString())
+        // Native call finishes later: recycle must run exactly once, only on the worker thread.
+        s.releaseRecognize()
+        assertTrue(s.awaitRecycled(), "worker must recycle once recognize returns")
+        assertEquals(1, s.calls.count { it == "recycle" })
+        assertTrue(s.recycleThreads.isNotEmpty())
+        assertTrue(s.recycleThreads.all { it.startsWith("tesseract-") }, s.recycleThreads.toString())
+        assertEquals(0, e.liveInstances)
+        // A later page gets a fresh native instance.
+        b.blockUntilStopped = false
+        b.words = TessFixtures.twoColumns()
+        val r = e.recognize(image, en)
+        assertEquals(2, b.sessions.size)
+        assertEquals(2, r.blocks.size)
+        assertEquals(1, b.sessions[0].calls.count { it == "recycle" })
+    }
+
+    @Test
+    fun pageTimeoutDropsTheSessionOnTheWorkerRatherThanWaiting() = runBlocking {
+        val b = FakeTessBackend(blockUntilStopped = true, stopUnblocksRecognize = false)
+        val e = engine(b, destroyTimeoutMs = 50, pageTimeoutMs = 80)
+        val ex = supervisorScope {
+            val result = async(kotlinx.coroutines.Dispatchers.Default) { e.recognize(image, en) }
+            assertTrue(b.recognizing.await(5, TimeUnit.SECONDS))
+            runCatching { result.await() }.exceptionOrNull()
+        }
+        assertTrue(ex is OcrException.EngineFailure, "expected EngineFailure, was $ex")
+        assertTrue(ex!!.message!!.contains("timed out"), ex.message)
+        val s = b.sessions.single()
+        assertTrue("stop" in s.calls)
+        // destroy may have timed out; recycle is still the worker's job.
+        assertTrue(s.recycleThreads.isEmpty() || s.recycleThreads.all { it.startsWith("tesseract-") }, s.recycleThreads.toString())
+        s.releaseRecognize()
+        assertTrue(s.awaitRecycled())
+        assertTrue(s.recycleThreads.all { it.startsWith("tesseract-") }, s.recycleThreads.toString())
+        assertEquals(0, e.liveInstances)
     }
 
     @Test

@@ -121,10 +121,13 @@ internal class Tess4AndroidSession(private val api: TessBaseAPI) : TessSession {
     }
 
     override fun recognizeWords(): List<TessWord> {
-        // Runs recognition. MUST be getHOCRText, not getUTF8Text: only nativeGetHOCRText installs Tesseract's cancel monitor, so
-        // TessBaseAPI.stop() ("Cancel recognition started by getHOCRText(int)") is a NO-OP for getUTF8Text. Measured on an emulator
-        // (docs/DEVICE_TEST_RESULTS.md): with getUTF8Text, 149 s of a 175 s recognition still ran after stop(). The ResultIterator
-        // below reads the same recognized page; the hOCR string itself is dropped.
+        // MUST be getHOCRText, not getUTF8Text: only nativeGetHOCRText (tessbaseapi.cpp) installs an ETEXT_DESC
+        // cancel monitor; nativeGetUTF8Text calls GetUTF8Text() with no monitor, so stop() is a no-op on that path.
+        // Measured on an emulator (docs/DEVICE_TEST_RESULTS.md): with getUTF8Text, 149 s of a 175 s recognition
+        // still ran after stop(). GetHOCRText(monitor, page) (hocrrenderer.cpp) calls Recognize(monitor) when needed
+        // and leaves page_res_ populated, so the ResultIterator below still has word boxes and confidences.
+        // The hOCR HTML the JNI allocates is discarded here and is not parsed or stored (hocr() is a separate,
+        // debug-only call). Cancel is still only checked per word, not during FindLines.
         api.getHOCRText(0)
         val it: ResultIterator = api.resultIterator ?: return emptyList()
         val out = ArrayList<TessWord>()

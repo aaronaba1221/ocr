@@ -11,13 +11,16 @@
 // Threading: TessBaseAPI is not thread-safe. Each native instance ("worker") lives on its OWN single-thread executor
 // and serves one page at a time; up to [maxInstances] workers (default 1, the single-thread artifact; raise only after
 // an S22 thermal/memory test, each instance holds its own model, roughly tens of MB, UNVERIFIED on device).
-// Cancellation: the coroutine returns immediately; TessBaseAPI.stop() is called on the worker's session, and a worker
-// whose run was cancelled is recycled (native memory freed) instead of being reused, because whether stop()'s flag is
-// reset for the next getUTF8Text() is UNVERIFIED in Tesseract4Android. destroy() waits for recycle to finish, so
-// cancel/close do not return while the native instance is still being torn down. A cancelled worker is marked dead
-// under the pool lock and evicted if giveBack already parked it in the idle list (those two can race).
+// Cancellation: the coroutine returns immediately; TessBaseAPI.stop() is called (the only TessBaseAPI method allowed
+// off the worker: it only sets the JNI cancel_ocr flag). A cancelled worker is recycled on its own thread instead of
+// being reused. destroy() may wait a bounded time for that recycle, but if the native call has not finished it must
+// not recycle (or shutdownNow) from the caller thread — leave the queued recycle for the worker. stop() is checked
+// only per word during recog_all_words, not during FindLines layout analysis, so cancel latency can be the whole
+// layout pass (emulator: did not abort within 12 s; UNVERIFIED on an S22). Optional pageTimeoutMs drops the session
+// the same way rather than waiting. A cancelled worker is marked dead under the pool lock and evicted if giveBack
+// already parked it in the idle list (those two can race).
 // Native memory: clear() and page.release() run on the worker thread before recognize() resumes the caller; recycle()
-// on close() / after cancellation; bitmap copies are recycled.
+// only as a task queued on the worker, on close() / after cancellation / after a page timeout; bitmap copies are recycled.
 
 package app.ebook.ocr.tesseract
 
@@ -31,12 +34,14 @@ import app.ebook.ocr.OcrProgress
 import app.ebook.ocr.OcrRequest
 import app.ebook.ocr.PageSegmentation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -84,9 +89,20 @@ class TesseractOcrEngine(
     /** Keep hOCR in OcrPageResult.raw. Debug builds only (raw engine output is not stored in release, product decision). */
     private val includeHocr: Boolean = false,
     bundled: List<BundledTessData> = TessData.BUNDLED,
+    /**
+     * How long [destroy] waits for the worker to finish the queued recycle. If the native call is still running,
+     * destroy returns and leaves recycle queued on the worker; it never calls recycle() itself.
+     */
+    private val destroyTimeoutMs: Long = 10_000,
+    /**
+     * Optional default per-page cap; [OcrRequest.pageTimeoutMs] overrides when set. Null = no cap.
+     */
+    private val pageTimeoutMs: Long? = null,
 ) : OcrEngine {
     init {
         require(maxInstances >= 1) { "maxInstances must be >= 1" }
+        require(destroyTimeoutMs >= 0) { "destroyTimeoutMs must be >= 0" }
+        require(pageTimeoutMs == null || pageTimeoutMs > 0) { "pageTimeoutMs must be > 0 when set" }
     }
 
     private val installer = TessDataInstaller(dataPath, assets, bundled)
@@ -172,36 +188,30 @@ class TesseractOcrEngine(
     }
 
     /**
-     * Stops any in-flight recognize, recycles the session on its own thread, and waits until that work (and
-     * recycle) has finished. [stop] / [close] / a cancelled [recognize] therefore do not return while the
-     * native instance is still being torn down.
+     * Signals stop() (cancel flag only) and queues recycle on the worker's executor, behind any in-flight
+     * native call. May wait up to [destroyTimeoutMs] for that work to finish. If it times out, the session is
+     * left for the worker to recycle later; this method must not call recycle() or shutdownNow() itself
+     * (TessBaseAPI is not safe to touch from the caller thread while Recognize may still be running).
      */
     private fun destroy(w: Worker) {
         w.dead = true
-        // Unblock a recognize still sitting in TessBaseAPI so the queued recycle can run. Idempotent if already stopped
-        // or recycled; avoids awaitTermination deadlocking on a worker that has not yet seen invokeOnCancellation.
+        // stop() is the only TessSession / TessBaseAPI call allowed off the worker: JNI nativeStop only sets
+        // cancel_ocr. Idempotent if already stopped or recycled.
         runCatching { w.session.stop() }
         try {
             w.executor.execute { runCatching { w.session.recycle() } }
         } catch (_: RejectedExecutionException) {
-            runCatching { w.session.recycle() }
+            // Executor already shut down: a previous destroy already queued recycle (or the worker has finished).
+            // Do not recycle on this thread.
         }
         w.executor.shutdown()
-        val terminated = try {
-            w.executor.awaitTermination(10, TimeUnit.SECONDS)
+        try {
+            w.executor.awaitTermination(destroyTimeoutMs, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            false
         }
-        if (!terminated) {
-            w.executor.shutdownNow()
-            runCatching { w.session.recycle() }
-            try {
-                w.executor.awaitTermination(2, TimeUnit.SECONDS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
+        // On timeout: do not shutdownNow() and do not recycle here. The recycle task stays queued behind the
+        // native call and will run when the worker returns.
     }
 
     // ---------------------------------------------------------------- OcrEngine
@@ -232,7 +242,18 @@ class TesseractOcrEngine(
         return permits.withPermit {
             val worker = borrow()
             try {
-                runOn(worker, image, request, langs, langArg)
+                val timeout = request.pageTimeoutMs ?: pageTimeoutMs
+                if (timeout != null && timeout > 0L) {
+                    try {
+                        withTimeout(timeout) { runOn(worker, image, request, langs, langArg) }
+                    } catch (e: TimeoutCancellationException) {
+                        // invokeOnCancellation already called stop() and markDead; giveBack will queue recycle
+                        // on the worker. Do not wait for the native call (layout analysis is not cancellable).
+                        throw OcrException.EngineFailure("Tesseract page timed out after $timeout ms", e)
+                    }
+                } else {
+                    runOn(worker, image, request, langs, langArg)
+                }
             } finally {
                 giveBack(worker)
             }

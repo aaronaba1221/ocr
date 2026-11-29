@@ -68,7 +68,8 @@ class PdfiumTextProbe internal constructor(
  * Whether PdfiumAndroid's textPageGetText returns the same marker is UNVERIFIED on a device (it wraps FPDFText_GetText).
  */
 object PdfiumText {
-    const val PDFIUM_HYPHEN_MARKER: Char = '\uFFFE'
+    const val PDFIUM_HYPHEN_MARKER: Char = PdfEmbeddedText.PDFIUM_HYPHEN_MARKER
 
-    fun clean(s: String): String = s.replace(PDFIUM_HYPHEN_MARKER, '\u00AD')
+    /** Delegates to [PdfEmbeddedText.clean] (U+FFFE -> U+00AD, plus conservative line-end de-hyphenation). */
+    fun clean(s: String): String = PdfEmbeddedText.clean(s)
 }

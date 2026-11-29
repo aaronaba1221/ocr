@@ -18,6 +18,11 @@ class FakeTessBackend(
     var failWith: Throwable? = null,
     /** When set, recognizeWords() blocks until stop() is called (or 5 s pass). */
     var blockUntilStopped: Boolean = false,
+    /**
+     * When false with [blockUntilStopped], stop() records the call but does not unblock recognizeWords()
+     * (layout analysis in real Tesseract has no cancel check). The test must call [FakeSession.releaseRecognize].
+     */
+    var stopUnblocksRecognize: Boolean = true,
     var hocrText: String = "<div class='ocr_page'/>",
 ) : TessBackend {
     val sessions = mutableListOf<FakeSession>()
@@ -58,13 +63,18 @@ class FakeTessBackend(
         var psm = -1
         var initArgs: Triple<String, String, Int>? = null
         val stopped = CountDownLatch(1)
+        val released = CountDownLatch(1)
         val recycledLatch = CountDownLatch(1)
+        val recycleThreads = mutableListOf<String>()
         @Volatile var recycled = false
         var clears = 0
 
         /** Waits until [recycle] has run. Test hook; not part of TessSession. */
         fun awaitRecycled(timeoutMs: Long = 5_000): Boolean =
             recycledLatch.await(timeoutMs, TimeUnit.MILLISECONDS)
+
+        /** Unblocks a recognize that is ignoring stop() (test hook). */
+        fun releaseRecognize() { released.countDown() }
 
         private fun enter(name: String) {
             synchronized(this) {
@@ -87,7 +97,11 @@ class FakeTessBackend(
                 b.failWith?.let { throw it }
                 if (b.blockUntilStopped) {
                     b.recognizing.countDown()
-                    stopped.await(5, TimeUnit.SECONDS)
+                    if (b.stopUnblocksRecognize) {
+                        stopped.await(5, TimeUnit.SECONDS)
+                    } else {
+                        released.await(30, TimeUnit.SECONDS)
+                    }
                     return emptyList()
                 }
                 Thread.sleep(5)
@@ -102,7 +116,9 @@ class FakeTessBackend(
             synchronized(this) {
                 if (recycled) return
                 calls += "recycle"
-                threads += Thread.currentThread().name
+                val name = Thread.currentThread().name
+                threads += name
+                recycleThreads += name
                 recycled = true
             }
             recycledLatch.countDown()

@@ -131,6 +131,12 @@ data class OcrRequest(
     val maxThreads: Int? = null,
     /** Drop words/lines below this confidence (0f..1f); null keeps everything and lets the pipeline decide. */
     val minConfidence: Float? = null,
+    /**
+     * Optional per-page cap for engines that honour it (Tesseract does). When set, the engine stops the
+     * native run, drops the session on the worker thread, and fails the page rather than waiting for a
+     * recognize that may not abort (layout analysis has no cancel check). null = no cap. Added 2026-11-27.
+     */
+    val pageTimeoutMs: Long? = null,
 )
 
 data class OcrCapabilities(

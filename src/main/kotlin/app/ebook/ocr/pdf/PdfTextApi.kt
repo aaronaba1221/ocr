@@ -65,7 +65,7 @@ object PdfTextApi {
 /** Joins PdfPageTextContent-like fragments into a probe sample. Pure Kotlin, JVM-tested. */
 object PdfPageTextMapper {
     fun sample(pageIndex: Int, widthPt: Float, heightPt: Float, fragments: List<String>, imageCoverage: Float? = null): PdfPageTextSample =
-        PdfPageTextSample(pageIndex, fragments.joinToString("\n"), widthPt, heightPt, imageCoverage)
+        PdfPageTextSample(pageIndex, PdfEmbeddedText.clean(fragments.joinToString("\n")), widthPt, heightPt, imageCoverage)
 }
 
 /**

@@ -1,6 +1,7 @@
 package app.ebook.ocr
 
 import app.ebook.ocr.pdf.DocumentTextVerdict
+import app.ebook.ocr.pdf.PdfEmbeddedText
 import app.ebook.ocr.pdf.PdfPageTextMapper
 import app.ebook.ocr.pdf.PdfPageTextSample
 import app.ebook.ocr.pdf.PdfTextApi
@@ -39,6 +40,23 @@ class PdfTextApiTest {
         assertEquals("Hello\nworld", s.text)
         assertEquals(2, s.pageIndex)
         assertEquals(612f, s.widthPt)
+    }
+
+    @Test
+    fun embeddedTextCleanerMapsPdfiumMarkerAndDehyphenatesPlatformLineEnds() {
+        assertEquals("Presi\u00ADdent", PdfEmbeddedText.clean("Presi\uFFFEdent"))
+        assertEquals("Presi\u00ADdent", PdfEmbeddedText.clean("Presi-\ndent"))
+        assertEquals("Presi\u00ADdent", PdfEmbeddedText.clean("Presi-\r\ndent"))
+        // Across mapper fragments: "Presi-" + "dent"
+        assertEquals("Presi\u00ADdent", PdfPageTextMapper.sample(0, 1f, 1f, listOf("Presi-", "dent")).text)
+        // Conservative: uppercase or non-letter after the break is left alone.
+        assertEquals("Anglo-\nSaxon", PdfEmbeddedText.clean("Anglo-\nSaxon"))
+        assertEquals("end-\n", PdfEmbeddedText.clean("end-\n"))
+        assertEquals("well-known", PdfEmbeddedText.clean("well-known"))
+        assertEquals("see-\n3", PdfEmbeddedText.clean("see-\n3"))
+        assertEquals("", PdfEmbeddedText.clean(""))
+        // Already-cleaned text is stable; SpeakableTextNormalizer still strips the soft hyphen.
+        assertEquals("President", app.ebook.ocr.text.SpeakableTextNormalizer.cleanToken(PdfEmbeddedText.clean("Presi-\ndent")))
     }
 
     @Test
