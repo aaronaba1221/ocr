@@ -6,7 +6,7 @@
 //
 // SOURCES (no patches of the C/C++): vendored, pruned copy of third_party/Tesseract4Android, pinned to tag 4.9.0 = commit
 //   15c534717b1cb58261b58d4e4c1200c7f81f668c (https://github.com/adaptech-cz/Tesseract4Android.git). Recreate with
-//   scripts/vendor-tesseract4android.sh (excludes Leptonica fuzzing seed ZIPs only). The tree contains the JNI wrappers
+//   scripts/vendor-tesseract4android.sh (excludes the documented removals in VENDOR.txt: the Leptonica fuzzing seed ZIPs and the unused gradle-wrapper.jar). The tree contains the JNI wrappers
 //   and the C/C++ sources of Tesseract 5.5.1, Leptonica 1.85.0, libjpeg 9f and libpng 1.6.48 (not nested submodules). This module only
 //   points AGP at them, with OUR AGP/NDK/CMake settings; upstream's own build.gradle (AGP 8.10.1, flavors standard/openmp)
 //   is NOT used. Variant: "standard" (single-threaded), the same as the AAR that was vendored before.

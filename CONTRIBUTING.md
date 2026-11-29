@@ -71,7 +71,7 @@ Check a branch before opening a pull request: `scripts/check-dco.sh origin/main.
    flavor(s)) in the same pull request. Apache-2.0, MIT, BSD, MPL-2.0 are fine; GPL-2.0-only is not (incompatible with Apache-2.0 code we ship).
 3. **No Google SDKs in `free`** (no `com.google.mlkit`, `com.google.android.gms`, `com.google.firebase`,
    `com.google.android.play`); `scripts/check-free-classpath.sh` and `FreeFlavorTest` enforce it.
-4. **No prebuilt binaries in the repository** (F-Droid builds from source): native code comes from the vendored, pruned Tesseract4Android tree at `third_party/Tesseract4Android` (re-create with `scripts/vendor-tesseract4android.sh`; do not add the Leptonica fuzzing seed ZIPs back); libraries from Maven Central / Google Maven.
+4. **No prebuilt binaries in the repository** (F-Droid builds from source): native code comes from the vendored, pruned Tesseract4Android tree at `third_party/Tesseract4Android` (re-create with `scripts/vendor-tesseract4android.sh`; do not add back the documented removals in `VENDOR.txt`); libraries from Maven Central / Google Maven.
 5. Do not copy code from other projects unless its licence is compatible and recorded; do not paste output of tools whose
    terms forbid it.
 

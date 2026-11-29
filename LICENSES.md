@@ -137,11 +137,15 @@ repo were three seed-corpus ZIP files in the in-tree Leptonica 1.85.0 copy that 
 (`leptonica/CMakeLists.txt`) GLOBs only `src/src/*.c` / `*.h`; upstream Leptonica CMake adds `prog/` only when
 `BUILD_PROG` is on, and `prog/CMakeLists.txt` does not mention `fuzzing`. No `:ocr` test references those files.
 Because submodule content cannot be deleted without a fork, the tree is now a **vendored, pruned copy** of that
-commit, with only those three ZIPs excluded (`scripts/vendor-tesseract4android.sh`, `VENDOR.txt`). A user-owned
-GitHub fork with the ZIPs removed was considered and not done (it would need a push that has not been approved).
-`fdroidserver` 2.4.6 `scan_source` over a git-archive of the versioned tree: 3 fatal ZIP hits before the prune, 0
-after. (The scanner also auto-deletes `gradlew` / `gradle-wrapper.jar` in the vendored tree and does not count
-those as fatals.) The F-Droid recipe therefore needs no `rm:`, `scandelete:` or `scanignore:` line for these files.
+commit, with only the documented removals in `VENDOR.txt` excluded (`scripts/vendor-tesseract4android.sh`,
+checked by `scripts/check-vendor-tesseract4android.sh`): the three ZIPs, and the unused
+`gradle/wrapper/gradle-wrapper.jar`. Our build drives `:tesseract4android` with the repo-root / verify Gradle, not
+the vendored wrapper. A user-owned GitHub fork with those files removed was considered and not done (it would
+need a push that has not been approved). `fdroidserver` 2.4.6 `scan_source` over a git-archive of the versioned
+tree: 3 fatal ZIP hits before the prune, 0 after. The scanner always auto-removes `gradle-wrapper.jar`, `gradlew`
+and `gradlew.bat` via `removeproblem` (INFO, return 0) and does not count them as fatals; the wrapper jar is
+still dropped from the vendored tree so the recipe needs no `rm:`, `scandelete:` or `scanignore:` line for any of
+these files. `gradlew` and `gradlew.bat` are left in the tree.
 
 Consequence for `io.legere:pdfiumandroid:2.0.3` from Maven Central: the automated scanner will **not** flag the
 `libpdfium.so` inside that AAR, because Gradle fetches it at build time, after `scan_source`, and `scan_binary`

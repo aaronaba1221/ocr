@@ -4,16 +4,13 @@ Vendored Tesseract4Android sources for :ocr
 Upstream:  https://github.com/adaptech-cz/Tesseract4Android.git
 Tag:       4.9.0
 Commit:    15c534717b1cb58261b58d4e4c1200c7f81f668c
-Pruned:    Leptonica OSS-Fuzz seed-corpus ZIP files (fdroid scanner: "ZIP file archive")
-Tree SHA-256 (all files except this VENDOR.txt): 82235132041798a4925fcfb1ce41f7716b481379535acdc2b3521b172490b3b7
-The content SHA is unchanged from the first vendoring: those six force-tracked
-files were already in the worktree (untracked leftovers) when that hash was
-recorded; they were missing only from git. This record now tracks them.
+Tree SHA-256 (all files except this VENDOR.txt): e08120dab3030b0048a4899dabd3b850c7c80ac96f58d94bd9547e9ea05e1018
 
 This directory is a copy of the upstream tree at the commit above, with only
-the following files removed. Licence notices (Apache-2.0 wrapper, Tesseract
-LICENSE, leptonica-license.txt, libjpeg README, libpng LICENSE, etc.) are
-kept intact. Recreate with: scripts/vendor-tesseract4android.sh
+the documented removals listed below. Licence notices (Apache-2.0 wrapper,
+Tesseract LICENSE, leptonica-license.txt, libjpeg README, libpng LICENSE,
+etc.) are kept intact. Recreate with: scripts/vendor-tesseract4android.sh
+Check with: scripts/check-vendor-tesseract4android.sh
 
 The copy is taken from `git archive` (every path `git ls-tree -r` reports at
 the pinned commit), not from a worktree checkout. Upstream force-adds these
@@ -21,18 +18,29 @@ files despite tesseract4android/src/main/cpp/libpng/src/.gitignore
 (`pnglibconf.[ch]`, `pngstest`, `pngtest`, `pngunknown`, `pngvalid`).
 A plain `git add` of this directory will drop them again and a clean
 checkout will fail to compile libpng. The vendor script always uses
-`git add -f` and asserts the staged tree matches upstream minus the ZIPs.
-Do not amend the vendored .gitignore files (their blobs must stay exact).
+`git add -f` and then runs the check script. Do not amend the vendored
+.gitignore files (their blobs must stay exact).
 
 Force-tracked files and their git blob IDs at 15c534717b1cb58261b58d4e4c1200c7f81f668c:
-  89d5b4c8adc9e330f0eb48c2de36b7ca466139aa  tesseract4android/src/main/cpp/libpng/src/pnglibconf.h
-  e59459818dd43f28c0d0076bab31a0d88fb436d7  tesseract4android/src/main/cpp/libpng/src/projects/vstudio/pngstest/pngstest.vcxproj
-  58f662fcdc35ef1ba3dc6a2e672bf8365449ee85  tesseract4android/src/main/cpp/libpng/src/projects/vstudio/pngtest/pngtest.vcxproj
-  c1568feb645addf7f2cb8d9fe33b57833bab83a6  tesseract4android/src/main/cpp/libpng/src/projects/vstudio/pngunknown/pngunknown.vcxproj
-  d016df815267580f89de10477ac611a93a50eeb5  tesseract4android/src/main/cpp/libpng/src/projects/vstudio/pngvalid/pngvalid.vcxproj
-  9d1b7764e56735ca118e7cc4f2eb8db31ca55897  tesseract4android/src/main/cpp/libpng/src/tests/pngstest
+89d5b4c8adc9e330f0eb48c2de36b7ca466139aa  tesseract4android/src/main/cpp/libpng/src/pnglibconf.h
+e59459818dd43f28c0d0076bab31a0d88fb436d7  tesseract4android/src/main/cpp/libpng/src/projects/vstudio/pngstest/pngstest.vcxproj
+58f662fcdc35ef1ba3dc6a2e672bf8365449ee85  tesseract4android/src/main/cpp/libpng/src/projects/vstudio/pngtest/pngtest.vcxproj
+c1568feb645addf7f2cb8d9fe33b57833bab83a6  tesseract4android/src/main/cpp/libpng/src/projects/vstudio/pngunknown/pngunknown.vcxproj
+d016df815267580f89de10477ac611a93a50eeb5  tesseract4android/src/main/cpp/libpng/src/projects/vstudio/pngvalid/pngvalid.vcxproj
+9d1b7764e56735ca118e7cc4f2eb8db31ca55897  tesseract4android/src/main/cpp/libpng/src/tests/pngstest
 
-Removed files and their SHA-256 as found at 15c534717b1cb58261b58d4e4c1200c7f81f668c:
+Documented removals (SHA-256 and path, as found at 15c534717b1cb58261b58d4e4c1200c7f81f668c):
 196ddc507d745f09429e10eb5431925b936248de085e9c7cc067b3a15d963612  tesseract4android/src/main/cpp/leptonica/src/prog/fuzzing/barcode_fuzzer_seed_corpus.zip
 b70de588da3ccc0302d46173608b17a1477d40412215b72fc8c3e0bcf278fbf6  tesseract4android/src/main/cpp/leptonica/src/prog/fuzzing/general_corpus.zip
 23c305a9488676608db1cd3906191db172c1fd0c554a0e5ebafec74aadef0530  tesseract4android/src/main/cpp/leptonica/src/prog/fuzzing/pixa_recog_fuzzer_seed_corpus.zip
+381dff8aa434499aa93bc25572b049c8c586a67faff2c02f375e4f23e17e49de  gradle/wrapper/gradle-wrapper.jar
+
+The three Leptonica paths are OSS-Fuzz seed-corpus ZIP files; fdroidserver
+2.4.6 scan_source treats any committed .zip as a fatal "ZIP file archive"
+hit (handleproblem). gradle/wrapper/gradle-wrapper.jar is not a fatal:
+scan_source always auto-removes gradle-wrapper.jar, gradlew and gradlew.bat
+via removeproblem (INFO, return 0) and never sends the wrapper jar through
+the generic "Java JAR file" handler. It is still removed here because our
+build drives :tesseract4android with the repo-root / verify Gradle, not the
+vendored wrapper, so the binary is unused. gradlew and gradlew.bat are
+left in the tree; the scanner will auto-remove them during a build.
