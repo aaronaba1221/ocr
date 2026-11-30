@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -59,9 +60,19 @@ class TesseractDestroyInstrumentedTest {
         val e = engine(spy, "tess-destroy-1", destroyTimeoutMs)
         ocr(e, page) // warm: install model, load .so
 
+        spy.armRecognizeEntered()
         val job = launch(Dispatchers.Default) { ocr(e, page) }
-        assertTrue("recognizeWords never started", settle(300_000) { spy.activeRecognitions.get() > 0 })
-        // Mid-layout: cancel immediately, then destroy() (close) without waiting for native return.
+        assertTrue("recognizeWords never started", spy.awaitRecognizeEntered())
+        // Mid-layout: cancel as soon as recognizeWords() has entered, then destroy() without
+        // waiting for native return. (If the page already finished, skip rather than fail.)
+        if (job.isCompleted) {
+            DeviceRunReporter.log(
+                "DESTROY_SKIPPED",
+                "page" to page,
+                "reason" to "job_completed_before_cancel",
+            )
+            assumeTrue("page finished before mid-layout cancel could land", false)
+        }
         job.cancel()
         val t0 = System.nanoTime()
         e.close()

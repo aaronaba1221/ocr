@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -81,12 +82,26 @@ class TesseractStopLatencyInstrumentedTest {
             val engine = newEngine(spy)
             // Install + a completed session so this offset does not include first-load cost.
             ocr(engine, page)
+            spy.armRecognizeEntered()
             val job = launch(Dispatchers.Default) { ocr(engine, page) }
-            assertTrue(
-                "offset=$offset: recognizeWords never started",
-                settle(300_000) { spy.activeRecognitions.get() > 0 },
-            )
+            assertTrue("offset=$offset: recognizeWords never started", spy.awaitRecognizeEntered())
             if (offset > 0L) delay(offset)
+            if (job.isCompleted) {
+                // Later offsets can outlive a cool-phone page (r3 p08 finished in 917 ms).
+                DeviceRunReporter.log(
+                    "STOP_LATENCY_SKIPPED",
+                    "page" to page,
+                    "engine" to "tesseract",
+                    "offset_ms" to offset,
+                    "reason" to "job_completed_before_cancel",
+                    "mid_layout" to (offset == 0L),
+                )
+                engine.close()
+                if (offset == 0L) {
+                    assumeTrue("page finished before mid-layout cancel could land", false)
+                }
+                continue
+            }
             val t0 = System.nanoTime()
             job.cancelAndJoin()
             val joinMs = (System.nanoTime() - t0) / 1_000_000L

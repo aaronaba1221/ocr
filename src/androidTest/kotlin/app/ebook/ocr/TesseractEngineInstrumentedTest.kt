@@ -32,8 +32,13 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** Wraps the real backend and counts native session lifecycle + concurrent recognitions. */
 private class SpyBackend(private val real: TessBackend = Tess4AndroidBackend()) : TessBackend {
@@ -46,6 +51,18 @@ private class SpyBackend(private val real: TessBackend = Tess4AndroidBackend()) 
     val lastStopNanos = AtomicLong()
     val lastRecycleNanos = AtomicLong()
     val lastRecognizeEndNanos = AtomicLong()
+    val recycleThreads = CopyOnWriteArrayList<String>()
+    private val recognizeEntered = AtomicReference(CountDownLatch(1))
+
+    /** See [InstrumentedTessSpy.armRecognizeEntered]: fires at recognizeWords() entry (mid-layout). */
+    fun armRecognizeEntered(): CountDownLatch {
+        val latch = CountDownLatch(1)
+        recognizeEntered.set(latch)
+        return latch
+    }
+
+    fun awaitRecognizeEntered(timeoutMs: Long = 300_000L): Boolean =
+        recognizeEntered.get().await(timeoutMs, TimeUnit.MILLISECONDS)
 
     override fun newSession(): TessSession {
         created.incrementAndGet()
@@ -55,7 +72,10 @@ private class SpyBackend(private val real: TessBackend = Tess4AndroidBackend()) 
     override fun preparePage(image: OcrImage, rotationDegrees: Int, maxLongSidePx: Int) = real.preparePage(image, rotationDegrees, maxLongSidePx)
 
     private inner class Spy(private val d: TessSession) : TessSession by d {
+        private val stopRequested = AtomicBoolean(false)
+
         override fun recognizeWords(): List<TessWord> {
+            recognizeEntered.get().countDown()
             val now = activeRecognitions.incrementAndGet()
             peakRecognitions.accumulateAndGet(now) { a, b -> maxOf(a, b) }
             if (firstRecognitionStartNanos == 0L) firstRecognitionStartNanos = System.nanoTime()
@@ -68,12 +88,14 @@ private class SpyBackend(private val real: TessBackend = Tess4AndroidBackend()) 
         }
 
         override fun stop() {
+            if (!stopRequested.compareAndSet(false, true)) return
             stopCalls.incrementAndGet()
             lastStopNanos.set(System.nanoTime())
             d.stop()
         }
 
         override fun recycle() {
+            recycleThreads.add(Thread.currentThread().name)
             d.recycle()
             lastRecycleNanos.set(System.nanoTime())
             recycled.incrementAndGet()
@@ -133,6 +155,10 @@ class TesseractEngineInstrumentedTest {
     }
 
     private fun tesseractThreads() = Thread.getAllStackTraces().keys.count { it.name.startsWith("tesseract-") && it.isAlive }
+
+    /** p06 is the dense EB1911 page (slowest layout in the packed set); p08 is in every asset set. */
+    private fun densePage(): String =
+        if (DeviceTestAssets.exists("bench/p06/page.jpg")) "p06" else "p08"
 
     // ------------------------------------------------------------------------------------------------ basic / native load
 
@@ -235,34 +261,66 @@ class TesseractEngineInstrumentedTest {
 
     @Test
     fun cancelMidRecognitionReturnsPromptlyAbortsNativeWorkAndEngineStaysUsable() = runBlocking {
-        DeviceTestAssets.requireAsset("bench/p08/page.jpg")
-        val spy = SpyBackend()
+        val page = densePage()
+        DeviceTestAssets.requireAsset("bench/$page/page.jpg")
+        val spy = InstrumentedTessSpy()
         val e = newEngine(spy)
 
         // reference duration of a complete recognition of the same page on THIS device (relative scale only)
         val fullStart = System.nanoTime()
-        val full = ocr(e, "p08")
+        val full = ocr(e, page)
         val fullNanos = System.nanoTime() - fullStart
         assertTrue(full.text.isNotBlank())
         assertEquals("a completed run keeps its session for reuse", 1, e.liveInstances)
-
         assertEquals(1, spy.created.get())
-        val job = launch(Dispatchers.Default) { ocr(e, "p08") }
-        assertTrue("native recognition never started", settle(300_000) { spy.activeRecognitions.get() > 0 })
-        delay(500) // somewhere inside recognizeWords()
+
+        // Cancel on the first honest in-progress signal: recognizeWords() has entered, i.e. mid-layout
+        // (FindLines). The Tesseract 4.9.0 ETEXT_DESC monitor fires only per word after layout, so a
+        // first-progress latch would be later than this and would miss the unschedulable prefix.
+        spy.armRecognizeEntered()
+        val job = launch(Dispatchers.Default) { ocr(e, page) }
+        assertTrue("native recognition never started", spy.awaitRecognizeEntered())
+        if (job.isCompleted) {
+            DeviceRunReporter.log(
+                "CANCEL_PROMPTLY_SKIPPED",
+                "page" to page,
+                "reason" to "job_completed_before_cancel",
+                "cancel_phase" to "recognizeWords_entered_mid_layout",
+                "full_run_ms_same_device" to fullNanos / 1_000_000L,
+            )
+            assumeTrue("page finished before cancel could land (too fast for a mid-recognition cancel)", false)
+        }
         val t0 = System.nanoTime()
         job.cancelAndJoin()
-        val joinNanos = System.nanoTime() - t0
+        val joinMs = (System.nanoTime() - t0) / 1_000_000L
         assertTrue(job.isCancelled)
-        assertTrue("cancelAndJoin must not wait for the native run (joined in ${joinNanos / 1_000_000} ms)", joinNanos < 5_000_000_000L)
+        assertTrue("cancelAndJoin must return immediately (joined in ${joinMs} ms)", joinMs < 250)
         assertEquals("stop() must have been requested", 1, spy.stopCalls.get())
 
         // the interrupted native instance is recycled (never reused) once its thread is out of Tesseract
         // the idle session from the full run was REUSED for the cancelled run, so it is the one that gets recycled
         assertTrue("cancelled session was never recycled", settle { spy.recycled.get() == 1 })
+        assertTrue(
+            "recycle must run on the worker: ${spy.recycleThreads}",
+            spy.recycleThreads.isNotEmpty() && spy.recycleThreads.all { it.startsWith("tesseract-") },
+        )
         val stopToEndNanos = spy.lastRecognizeEndNanos.get() - spy.lastStopNanos.get()
+        DeviceRunReporter.log(
+            "CANCEL_PROMPTLY",
+            "page" to page,
+            "engine" to "tesseract",
+            "cancel_phase" to "recognizeWords_entered_mid_layout",
+            "cancel_join_ms" to joinMs,
+            "native_recognize_ended_after_stop_ms" to stopToEndNanos / 1_000_000L,
+            "full_run_ms_same_device" to fullNanos / 1_000_000L,
+            "stop_calls" to spy.stopCalls.get(),
+            "sessions_created" to spy.created.get(),
+            "recycled" to spy.recycled.get(),
+            "recycle_threads" to spy.recycleThreads.joinToString(","),
+            "off_thread_recycle" to spy.recycleThreads.any { !it.startsWith("tesseract-") },
+        )
         DeviceTestAssets.log(
-            "STOP cancel_join_ms=${joinNanos / 1_000_000} native_recognize_ended_after_stop_ms=${stopToEndNanos / 1_000_000} " +
+            "STOP cancel_join_ms=$joinMs native_recognize_ended_after_stop_ms=${stopToEndNanos / 1_000_000} " +
                 "full_run_ms_same_device=${fullNanos / 1_000_000} sessions_created=${spy.created.get()} recycled=${spy.recycled.get()}",
         )
         assertTrue("native recognition kept running after stop() for as long as a full run", stopToEndNanos < fullNanos / 2)
@@ -270,9 +328,9 @@ class TesseractEngineInstrumentedTest {
         assertEquals("the cancelled session must not be reused", 1, spy.created.get())
 
         // engine is usable again (fresh native session) and gives the same quality as before
-        val again = ocr(e, "p08")
+        val again = ocr(e, page)
         assertEquals(2, spy.created.get())
-        assertTrue(lenientCer(DeviceTestAssets.gt("p08"), again.text) < 0.10)
+        assertTrue(lenientCer(DeviceTestAssets.gt(page), again.text) < 0.10)
     }
 
     @Test
@@ -288,9 +346,17 @@ class TesseractEngineInstrumentedTest {
 
         val cycles = 3
         repeat(cycles) { i ->
+            spy.armRecognizeEntered()
             val job = launch(Dispatchers.Default) { ocr(e, "p08") }
-            assertTrue("cycle $i: recognition never started", settle(300_000) { spy.activeRecognitions.get() > 0 })
-            delay(300)
+            assertTrue("cycle $i: recognition never started", spy.awaitRecognizeEntered())
+            if (job.isCompleted) {
+                DeviceRunReporter.log(
+                    "CANCEL_LEAK_CYCLE_SKIPPED",
+                    "cycle" to i,
+                    "reason" to "job_completed_before_cancel",
+                )
+                assumeTrue("cycle $i: page finished before cancel could land", false)
+            }
             job.cancelAndJoin()
             assertTrue("cycle $i: not recycled", settle { spy.recycled.get() == spy.created.get() })
         }
