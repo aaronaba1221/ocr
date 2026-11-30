@@ -5,6 +5,7 @@ import app.ebook.ocr.tesseract.TessBackend
 import app.ebook.ocr.tesseract.TessSession
 import app.ebook.ocr.tesseract.TessWord
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -30,6 +31,8 @@ class InstrumentedTessSpy(private val real: TessBackend = Tess4AndroidBackend())
         real.preparePage(image, rotationDegrees, maxLongSidePx)
 
     private inner class Spy(private val d: TessSession) : TessSession by d {
+        private val stopRequested = AtomicBoolean(false)
+
         override fun recognizeWords(): List<TessWord> {
             val now = activeRecognitions.incrementAndGet()
             peakRecognitions.accumulateAndGet(now) { a, b -> maxOf(a, b) }
@@ -43,6 +46,7 @@ class InstrumentedTessSpy(private val real: TessBackend = Tess4AndroidBackend())
         }
 
         override fun stop() {
+            if (!stopRequested.compareAndSet(false, true)) return
             stopCalls.incrementAndGet()
             lastStopNanos.set(System.nanoTime())
             d.stop()

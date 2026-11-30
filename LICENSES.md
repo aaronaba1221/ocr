@@ -261,7 +261,7 @@ with a positive control that `play` contains them.
 |---|---|---|
 | **Tesseract4Android 4.9.0** | Compiled from the vendored, pruned tree by `:tesseract4android` (NDK r27d + CMake), both flavors. Prebuilt AAR removed. | "from source compilation." Build verified on the box 2026-11-27 (Gradle 9.9.2, AGP 9.5.3, NDK r27d, CMake 3.31.6). Not verified: F-Droid’s build server, `fdroid build`/`scanner`, a device run |
 | **PdfiumAndroid** | **`play` only** (Maven Central 2.0.3). **`free`: not included** (recommendation F.4). | See F.3–F.4 |
-| kotlinx, androidx.annotation, Guava | Maven Central / Google Maven. `androidx.annotation` 1.3.0 in `:tesseract4android` (upstream pin); 1.9.1 in `:ocr` (`RequiresApi` / `RequiresExtension`, Apache-2.0). Guava 33.6.0-android is a PdfiumAndroid runtime dep and is **in `play` only** after the split (verified on `freeDebugRuntimeClasspath` / `playDebugRuntimeClasspath`, 2026-11-27) | allowed |
+| kotlinx, androidx.annotation, androidx.core:core-ktx, Guava | Maven Central / Google Maven. `androidx.annotation` 1.3.0 in `:tesseract4android` (upstream pin); 1.9.1 in `:ocr` (`RequiresApi` / `RequiresExtension`, Apache-2.0). `androidx.core:core-ktx` 1.19.1 in `:ocr` both flavors (`Bitmap.scale` / UseKtx, Apache-2.0). Guava 33.6.0-android is a PdfiumAndroid runtime dep and is **in `play` only** after the split (verified on `freeDebugRuntimeClasspath` / `playDebugRuntimeClasspath`, 2026-11-27) | allowed |
 | `eng.traineddata` | asset, Apache-2.0 | freely licensed asset |
 | ML Kit | never in `free` | forbidden |
 | MuPDF | not used | would need a source build; `maven.ghostscript.com` is not trusted |

@@ -94,7 +94,17 @@ android {
     androidResources { noCompress += "traineddata" }
 
     testOptions {
-        unitTests.all { it.useJUnitPlatform() }
+        unitTests.all {
+            it.useJUnitPlatform()
+            // Optional bench tree for benchParity / pre-split pin tests. Unset -> those tests
+            // are skipped (Assume), so CI and F-Droid do not depend on a box path.
+            val bench = providers.gradleProperty("ocr.benchDir")
+                .orElse(providers.environmentVariable("OCR_BENCH_DIR"))
+                .orNull
+            if (!bench.isNullOrBlank()) {
+                it.systemProperty("ocr.bench.dir", bench)
+            }
+        }
     }
 
     // Device-run only: -Pocr.androidTestAbis=arm64-v8a drops other ABIs (armeabi-v7a / x86 /
@@ -133,6 +143,8 @@ dependencies {
     // RequiresApi / RequiresExtension for the PDF text-API lint gate. 1.9.1 is already in the box Gradle cache;
     // Apache-2.0. Not used by :tesseract4android (that module stays on upstream's 1.3.0).
     implementation(libs.androidx.annotation)
+    // Bitmap.scale and other Android KTX graphics helpers (PreSplitRecognizer). Apache-2.0. Both flavors.
+    implementation(libs.androidx.core.ktx)
 
     // --- ML Kit Text Recognition v2, BUNDLED ONLY, PLAY FLAVOR ONLY ------------------------------------------------------------
     // Proprietary SDK (ML Kit APIs Terms of Service), linked under the GPLv3 section 7 additional permission (docs/GPL_EXCEPTION.md, finalized 2026-11-29).

@@ -16,6 +16,7 @@ import com.googlecode.tesseract.android.TessBaseAPI
 import com.googlecode.tesseract.android.TessBaseAPI.OcrEngineMode
 import com.googlecode.tesseract.android.TessBaseAPI.PageIteratorLevel
 import com.googlecode.tesseract.android.TessBaseAPI.PageSegMode
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A word as Tesseract's ResultIterator reports it, with its enclosing line/block (pixels of the PREPARED image). */
 data class TessWord(
@@ -61,7 +62,7 @@ interface TessSession {
 
     fun version(): String?
 
-    /** Thread-safe cancel request for a running recognition. */
+    /** Thread-safe cancel request for a running recognition. Idempotent: a second call is a no-op and does not touch native again. */
     fun stop()
 
     /** Drops the image and results, keeps the loaded model. */
@@ -108,6 +109,7 @@ internal class BitmapTessPage(val prepared: PreparedBitmap) : TessPage {
 
 internal class Tess4AndroidSession(private val api: TessBaseAPI) : TessSession {
     @Volatile private var recycled = false
+    private val stopRequested = AtomicBoolean(false)
 
     override fun init(dataPath: String, language: String, oem: Int): Boolean =
         api.init(dataPath, language, oemToApi(oem))
@@ -197,7 +199,12 @@ internal class Tess4AndroidSession(private val api: TessBaseAPI) : TessSession {
 
     override fun hocr(): String? = api.getHOCRText(0)
     override fun version(): String? = api.version
-    override fun stop() { if (!recycled) api.stop() }
+    override fun stop() {
+        if (recycled) return
+        // invokeOnCancellation and destroy() both call stop(); only the first one may hit JNI.
+        if (!stopRequested.compareAndSet(false, true)) return
+        api.stop()
+    }
     override fun clear() { if (!recycled) api.clear() }
     override fun recycle() {
         if (recycled) return

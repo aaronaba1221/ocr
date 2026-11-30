@@ -76,6 +76,10 @@ ocr-mlkit-korean = { module = "com.google.mlkit:text-recognition-korean", versio
 androidx-annotation-legacy = { module = "androidx.annotation:annotation", version = "1.3.0" }
 # 1.9.1 for :ocr only (RequiresApi + RequiresExtension). Apache-2.0 POM. Cached on the box 2026-11-27.
 androidx-annotation = { module = "androidx.annotation:annotation", version = "1.9.1" }
+# core-ktx: Bitmap.scale (UseKtx on PreSplitRecognizer). Apache-2.0 POM. 1.19.1 is in the box
+# Gradle cache (2026-11-29); Maven metadata was not re-fetched this turn (UNVERIFIED against the
+# live Google Maven index today).
+androidx-core-ktx = { module = "androidx.core:core-ktx", version = "1.19.1" }
 ocr-onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 ocr-pdfiumandroid = { module = "io.legere:pdfiumandroid", version.ref = "pdfiumandroid" }
 

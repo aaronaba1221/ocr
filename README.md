@@ -49,6 +49,10 @@ OCR and document-text pipeline for the ebook reader with cloned-voice read-aloud
 * Bench inputs were read only. `/workspace/ocr-bench/results/RESULTS.md` and `metrics.csv` were accidentally regenerated once at 06:48 EST on 2026-11-27 (inputs unchanged, numbers matched); both bench folders are now git repos with a baseline commit.
 
 ## Run the JVM tests without Gradle (as done on the box)
-`scripts/run-jvm-tests.sh both` (or `free` / `play`); output in `/tmp/lens-ocr-out/{free,play}`. Manual equivalent:
+`scripts/run-jvm-tests.sh both` (or `free` / `play`); output in `/tmp/lens-ocr-out/{free,play}`.
+
+Optional bench tree: `benchParity` and the p04–p06 pre-split pin tests read `ocr-bench` only when you set `OCR_BENCH_DIR` (or, under Gradle, `-Pocr.benchDir=/path/to/ocr-bench`, which becomes `-Docr.bench.dir`). Example: `OCR_BENCH_DIR=/workspace/ocr-bench scripts/run-jvm-tests.sh both`. When the variable/property is unset or the directory is missing, those tests are skipped with a JUnit Assumption — they do not fail, and CI / F-Droid builds must not hard-code `/workspace/ocr-bench`.
+
+Manual equivalent:
 `kotlinc -jvm-target 17 -Xplugin=<kotlinx-serialization-compiler-plugin.jar> -cp <jars> -d out-main $(find src/main -name '*.kt')`, same for `src/test` with `out-main` + JUnit on the class path, then
 `java -jar junit-platform-console-standalone-6.1.3.jar execute --class-path ... --scan-class-path out-test`. Jar list used: kotlin-stdlib 2.4.21, coroutines-core-jvm 1.11.0, serialization-core/json-jvm 1.13.0, ML Kit text-recognition 16.0.1 + its AAR dependencies, lifecycle-common-jvm 2.11.1, android-all.

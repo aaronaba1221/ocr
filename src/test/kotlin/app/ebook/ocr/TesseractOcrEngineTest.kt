@@ -202,6 +202,7 @@ class TesseractOcrEngineTest {
         withTimeout(2_000) { job.cancelAndJoin() }
         val s = b.sessions.single()
         assertTrue("stop" in s.calls)
+        assertEquals(1, s.calls.count { it == "stop" }, "stop() is idempotent; cancel+destroy must not call native twice")
         assertTrue(s.awaitRecycled(), "cancelled session must be recycled on the worker after stop() unblocks it")
         assertTrue(s.recycleThreads.all { it.startsWith("tesseract-") }, s.recycleThreads.toString())
         assertEquals(0, e.liveInstances)
@@ -255,6 +256,7 @@ class TesseractOcrEngineTest {
         assertTrue(waitedMs < 1_000, "destroy must return after its timeout, was ${waitedMs}ms")
         val s = b.sessions.single()
         assertTrue("stop" in s.calls)
+        assertEquals(1, s.calls.count { it == "stop" }, "stop() is idempotent; cancel+destroy must not call native twice")
         assertFalse(s.recycled, "recycle must not run on the caller thread when destroy times out")
         assertTrue(s.recycleThreads.isEmpty(), s.recycleThreads.toString())
         // Native call finishes later: recycle must run exactly once, only on the worker thread.
@@ -287,6 +289,7 @@ class TesseractOcrEngineTest {
         assertTrue(joinMs < 250, "cancel must return without waiting for FindLines, was ${joinMs}ms")
         val s = b.sessions.single()
         assertTrue("stop" in s.calls)
+        assertEquals(1, s.calls.count { it == "stop" }, "stop() is idempotent; cancel+destroy must not call native twice")
         assertFalse(s.recycled, "recycle stays on the worker behind the in-flight layout pass")
         // A later page can start a fresh session while the cancelled native call is still running.
         b.blockUntilStopped = false
@@ -298,6 +301,23 @@ class TesseractOcrEngineTest {
         assertTrue(s.awaitRecycled(), "cancelled session must still recycle on the worker")
         assertTrue(s.recycleThreads.all { it.startsWith("tesseract-") }, s.recycleThreads.toString())
         assertEquals(b.pagesPrepared.get(), b.pagesReleased.get())
+    }
+
+    @Test
+    fun aSecondStopOnTheSameSessionIsANoOp() = runBlocking {
+        val b = FakeTessBackend(blockUntilStopped = true, stopUnblocksRecognize = false)
+        val e = engine(b)
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) { e.recognize(image, en) }
+        assertTrue(b.recognizing.await(5, TimeUnit.SECONDS))
+        withTimeout(2_000) { job.cancelAndJoin() }
+        val s = b.sessions.single()
+        s.stop()
+        s.stop()
+        assertEquals(1, s.calls.count { it == "stop" })
+        s.releaseRecognize()
+        assertTrue(s.awaitRecycled())
+        e.close()
+        assertEquals(1, s.calls.count { it == "stop" })
     }
 
     @Test

@@ -5,6 +5,8 @@
 #   play : src/main + src/play  compiled against the full classpath (ML Kit 16.0.1 + deps),
 #          tests = src/test + src/testPlay
 # Output goes to /tmp/lens-ocr-out (rebuildable). Usage: scripts/run-jvm-tests.sh [free|play|both]
+# Optional bench tree: OCR_BENCH_DIR=/path/to/ocr-bench scripts/run-jvm-tests.sh both
+# (benchParity / pre-split pins skip when that is unset).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 T=/home/box/tools
@@ -28,6 +30,25 @@ for j in "${ALL[@]}"; do
 done
 FREE_CP="${FREE_CP#:}"
 TESTLIBS="$T/cp/junit-platform-console-standalone-6.1.3.jar:$T/cp/kotlinx-coroutines-test-jvm-1.11.0.jar"
+
+# androidx.core.graphics.scale (PreSplitRecognizer). Prefer a real core-ktx jar; otherwise
+# compile the 4-line stub in scripts/jvm-androidx-core-graphics-scale.kt (Gradle uses the AAR).
+CORE_KTX_CP=""
+for cand in ${CORE_KTX_JAR:-} "$T/cp"/core-ktx*.jar; do
+  [[ -n "${cand:-}" && -f "$cand" ]] || continue
+  CORE_KTX_CP="$cand"
+  break
+done
+if [[ -z "$CORE_KTX_CP" ]]; then
+  STUB_SRC="$(cd "$(dirname "$0")" && pwd)/jvm-androidx-core-graphics-scale.kt"
+  STUB_OUT=/tmp/lens-ocr-out/androidx-core-ktx-stub
+  mkdir -p "$STUB_OUT"
+  echo "=== compile androidx.core.graphics.scale stub"
+  kotlinc -jvm-target 17 -nowarn -cp "$(cat /tmp/jars.txt)" -d "$STUB_OUT" "$STUB_SRC"
+  CORE_KTX_CP="$STUB_OUT"
+fi
+FULL_CP="$FULL_CP:$CORE_KTX_CP"
+FREE_CP="$FREE_CP:$CORE_KTX_CP"
 
 run() { # flavor classpath
   local fl=$1 cp=$2 out=/tmp/lens-ocr-out/$1

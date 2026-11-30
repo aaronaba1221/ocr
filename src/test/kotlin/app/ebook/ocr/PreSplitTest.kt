@@ -74,7 +74,8 @@ class PreSplitTest {
     }
 
     private fun benchInk(page: String): InkMap? {
-        val f = File(System.getProperty("ocr.bench.dir") ?: "/workspace/ocr-bench", "data/pages/$page/page.jpg")
+        val dir = OcrBenchDir.resolve() ?: return null
+        val f = File(dir, "data/pages/$page/page.jpg")
         if (!f.isFile) return null
         val img = ImageIO.read(f)
         val w = img.width

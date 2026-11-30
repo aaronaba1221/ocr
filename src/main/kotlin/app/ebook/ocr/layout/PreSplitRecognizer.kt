@@ -9,6 +9,7 @@ package app.ebook.ocr.layout
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import androidx.core.graphics.scale
 import app.ebook.ocr.OcrEngine
 import app.ebook.ocr.OcrImage
 import app.ebook.ocr.OcrPageResult
@@ -74,7 +75,7 @@ class PreSplitRecognizer(
     fun plan(upright: Bitmap): List<PageCrop> {
         val ww = minOf(workingWidth, upright.width)
         val hh = maxOf(1, (upright.height.toLong() * ww / upright.width).toInt())
-        val small = if (ww == upright.width) upright else Bitmap.createScaledBitmap(upright, ww, hh, true)
+        val small = if (ww == upright.width) upright else upright.scale(ww, hh)
         val px = IntArray(ww * hh)
         small.getPixels(px, 0, ww, 0, 0, ww, hh)
         if (small !== upright) small.recycle()

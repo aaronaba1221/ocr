@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,11 +90,14 @@ class TesseractStopLatencyInstrumentedTest {
             val t0 = System.nanoTime()
             job.cancelAndJoin()
             val joinMs = (System.nanoTime() - t0) / 1_000_000L
+            assertTrue("offset=$offset: stop() was not called", spy.stopCalls.get() >= 1)
+            assertEquals("offset=$offset: stop() must be idempotent", 1, spy.stopCalls.get())
+            // Join no longer waits for FindLines; lastRecognizeEndNanos is still the warm-up
+            // page until the cancelled native call returns. Wait for recycle, then log drain time.
+            assertTrue("offset=$offset: cancelled session not recycled", settle { spy.recycled.get() >= 1 })
             val stopNanos = spy.lastStopNanos.get()
             val nativeEnd = spy.lastRecognizeEndNanos.get()
             val stopToNativeMs = if (stopNanos > 0L && nativeEnd >= stopNanos) (nativeEnd - stopNanos) / 1_000_000L else -1L
-            assertTrue("offset=$offset: stop() was not called", spy.stopCalls.get() >= 1)
-            assertTrue("offset=$offset: cancelled session not recycled", settle { spy.recycled.get() >= 1 })
             val offThread = spy.recycleThreads.filterNot { it.startsWith("tesseract-") }
             DeviceRunReporter.log(
                 "STOP_LATENCY",

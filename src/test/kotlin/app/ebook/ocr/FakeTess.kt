@@ -6,6 +6,7 @@ import app.ebook.ocr.tesseract.TessSession
 import app.ebook.ocr.tesseract.TessWord
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Fake of the native Tesseract layer for JVM tests. Records calls, threads and concurrency per session. */
@@ -63,6 +64,7 @@ class FakeTessBackend(
         var psm = -1
         var initArgs: Triple<String, String, Int>? = null
         val stopped = CountDownLatch(1)
+        private val stopRequested = AtomicBoolean(false)
         val released = CountDownLatch(1)
         val recycledLatch = CountDownLatch(1)
         val recycleThreads = mutableListOf<String>()
@@ -110,7 +112,13 @@ class FakeTessBackend(
         }
         override fun hocr(): String? { enter("hocr"); exit(); return b.hocrText }
         override fun version(): String? = "5.5.1-fake"
-        override fun stop() { synchronized(this) { calls += "stop" }; stopped.countDown() }
+        override fun stop() {
+            synchronized(this) {
+                if (recycled || !stopRequested.compareAndSet(false, true)) return
+                calls += "stop"
+            }
+            stopped.countDown()
+        }
         override fun clear() { enter("clear"); clears++; exit() }
         override fun recycle() {
             synchronized(this) {

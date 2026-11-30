@@ -58,7 +58,7 @@ class OcrMetricsTest {
     /** Cross-checks the Kotlin metrics against the benchmark task's jiwer-based metrics.csv (skipped if absent). */
     @Test
     fun benchParity() {
-        val dir = File(System.getProperty("ocr.bench.dir") ?: "/workspace/ocr-bench")
+        val dir = OcrBenchDir.require()
         val csv = File(dir, "results/metrics.csv")
         assumeTrue(csv.isFile && File(dir, "data/pages/p01/gt.txt").isFile, "benchmark data not present")
         val rows = csv.readLines().drop(1).map { it.split(',') }.filter { it.size > 7 && it[1].startsWith("p") && it[0] == "tess_fast" && it.last().isEmpty() }
